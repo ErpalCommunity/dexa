@@ -156,26 +156,50 @@ export async function fetchSolUsdPrice(): Promise<number> {
   return 100;
 }
 
-async function fetchRawOhlcvUnit(
+async function fetchRawOhlcvPage(
   poolAddress: string,
   unit: string,
   aggregate: number,
-  limit: number
+  limit: number,
+  beforeTimestamp?: number
 ): Promise<OhlcvCandle[]> {
-  const res = await fetchOnchain<Record<string, unknown>>(
-    `/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${unit}?aggregate=${aggregate}&limit=${limit}`,
-    30_000
-  );
+  const qs = `aggregate=${aggregate}&limit=${limit}${
+    beforeTimestamp ? `&before_timestamp=${beforeTimestamp}` : ""
+  }`;
+  const path = `/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${unit}?${qs}`;
 
-  const list = (
+  let list: Array<number[]> | undefined;
+  const res = await fetchOnchain<Record<string, unknown>>(path, 45_000);
+  list = (
     (res.data?.data as Record<string, unknown> | undefined)?.attributes as
       | Record<string, unknown>
       | undefined
   )?.ohlcv_list as Array<number[]> | undefined;
 
+  // For deep historical pagination (before_timestamp), Demo tier caps at 180d (401),
+  // whereas GeckoTerminal's public endpoint serves another 180d page cleanly.
+  if ((!Array.isArray(list) || list.length === 0) && beforeTimestamp) {
+    try {
+      const gt = await fetch(`https://api.geckoterminal.com/api/v2${path}`, {
+        headers: { accept: "application/json;version=20230302" },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (gt.ok) {
+        const json = (await gt.json()) as Record<string, unknown>;
+        list = (
+          (json?.data as Record<string, unknown> | undefined)?.attributes as
+            | Record<string, unknown>
+            | undefined
+        )?.ohlcv_list as Array<number[]> | undefined;
+      }
+    } catch {
+      // ignore deep page fallback error
+    }
+  }
+
   if (!Array.isArray(list)) return [];
 
-  const byTs = new Map<number, OhlcvCandle>();
+  const out: OhlcvCandle[] = [];
   for (const r of list) {
     const timestamp = Number(r[0]);
     const open = Number(r[1]);
@@ -191,11 +215,62 @@ async function fetchRawOhlcvUnit(
       Number.isFinite(close) &&
       close > 0
     ) {
-      byTs.set(timestamp, { timestamp, open, high, low, close, volume });
+      out.push({ timestamp, open, high, low, close, volume });
     }
+  }
+  return out;
+}
+
+async function fetchPaginatedOhlcv(
+  poolAddress: string,
+  unit: string,
+  aggregate: number,
+  maxPages: number
+): Promise<OhlcvCandle[]> {
+  const byTs = new Map<number, OhlcvCandle>();
+  let before: number | undefined = undefined;
+
+  for (let page = 0; page < maxPages; page++) {
+    const rows = await fetchRawOhlcvPage(poolAddress, unit, aggregate, 1000, before);
+    if (rows.length === 0) break;
+    let oldest = Infinity;
+    for (const c of rows) {
+      byTs.set(c.timestamp, c);
+      if (c.timestamp < oldest) oldest = c.timestamp;
+    }
+    if (!Number.isFinite(oldest) || (before !== undefined && oldest >= before)) break;
+    if (rows.length < 40) break;
+    before = oldest;
   }
 
   return Array.from(byTs.values()).sort((a, b) => a.timestamp - b.timestamp);
+}
+
+function aggregateWeeklyCandles(daily: OhlcvCandle[]): OhlcvCandle[] {
+  const buckets = new Map<number, OhlcvCandle>();
+  for (const c of daily) {
+    const d = new Date(c.timestamp * 1000);
+    const day = d.getUTCDay(); // 0=Sun..6=Sat
+    const diffToMon = (day + 6) % 7;
+    const mondayUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - diffToMon) / 1000;
+    const prev = buckets.get(mondayUtc);
+    if (!prev) {
+      buckets.set(mondayUtc, {
+        timestamp: mondayUtc,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume,
+      });
+    } else {
+      prev.high = Math.max(prev.high, c.high);
+      prev.low = Math.min(prev.low, c.low);
+      prev.close = c.close;
+      prev.volume += c.volume;
+    }
+  }
+  return Array.from(buckets.values()).sort((a, b) => a.timestamp - b.timestamp);
 }
 
 export async function fetchPoolOhlcv(
@@ -203,27 +278,40 @@ export async function fetchPoolOhlcv(
   tf: TimeframeKey = "all"
 ): Promise<OhlcvCandle[]> {
   if (tf === "all") {
-    // Request full lifetime daily candles first (up to 1000 days = ~2.7 years).
-    // For newly launched tokens with < 20 daily candles, automatically fall back to 1h (1000h ≈ 41 days) or 15m so the chart shows rich full-lifetime candles.
-    const daily = await fetchRawOhlcvUnit(poolAddress, "day", 1, 1000);
+    // Pull deep multi-page daily history (365d+ on Demo/public, up to 3000d+ on Analyst/Pro).
+    // Automatically fall back to 1h or 15m/5m for newly launched tokens with < 20 daily candles.
+    const daily = await fetchPaginatedOhlcv(poolAddress, "day", 1, 4);
     if (daily.length >= 20) return daily;
 
-    const hourly = await fetchRawOhlcvUnit(poolAddress, "hour", 1, 1000);
+    const hourly = await fetchPaginatedOhlcv(poolAddress, "hour", 1, 2);
     if (hourly.length >= 20) return hourly;
 
-    const m15 = await fetchRawOhlcvUnit(poolAddress, "minute", 15, 1000);
+    const m15 = await fetchPaginatedOhlcv(poolAddress, "minute", 15, 2);
     if (m15.length >= daily.length && m15.length >= hourly.length) return m15;
     return hourly.length >= daily.length ? hourly : daily;
   }
 
-  const tfConfig: Record<Exclude<TimeframeKey, "all">, { unit: string; aggregate: number; limit: number }> = {
-    "15m": { unit: "minute", aggregate: 15, limit: 1000 },
-    "1h": { unit: "hour", aggregate: 1, limit: 1000 },
-    "4h": { unit: "hour", aggregate: 4, limit: 1000 },
-    "1d": { unit: "day", aggregate: 1, limit: 1000 },
+  if (tf === "1w") {
+    const daily = await fetchPaginatedOhlcv(poolAddress, "day", 1, 4);
+    return aggregateWeeklyCandles(daily);
+  }
+
+  if (tf === "1d") {
+    return fetchPaginatedOhlcv(poolAddress, "day", 1, 4);
+  }
+
+  const tfConfig: Record<
+    "1m" | "5m" | "15m" | "1h" | "4h",
+    { unit: string; aggregate: number; pages: number }
+  > = {
+    "1m": { unit: "minute", aggregate: 1, pages: 1 },
+    "5m": { unit: "minute", aggregate: 5, pages: 1 },
+    "15m": { unit: "minute", aggregate: 15, pages: 1 },
+    "1h": { unit: "hour", aggregate: 1, pages: 2 },
+    "4h": { unit: "hour", aggregate: 4, pages: 2 },
   };
-  const cfg = tfConfig[tf] || tfConfig["1d"];
-  return fetchRawOhlcvUnit(poolAddress, cfg.unit, cfg.aggregate, cfg.limit);
+  const cfg = tfConfig[tf];
+  return fetchPaginatedOhlcv(poolAddress, cfg.unit, cfg.aggregate, cfg.pages);
 }
 
 export async function fetchPoolTrades(poolAddress: string): Promise<LiveTradeItem[]> {

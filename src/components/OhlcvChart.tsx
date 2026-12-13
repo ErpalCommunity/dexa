@@ -31,9 +31,11 @@ import {
   Ruler,
   Scan,
   Slash,
+  Square,
   Trash2,
   TrendingDown,
   TrendingUp,
+  X,
 } from "lucide-react";
 import { OhlcvCandle, TimeframeKey } from "@/lib/types";
 import { formatPrice, formatUsd } from "@/lib/format";
@@ -89,6 +91,7 @@ interface Props {
   symbol: string;
   splitActive?: boolean;
   onToggleSplit?: () => void;
+  onCloseSplit?: () => void;
   compactMode?: boolean;
 }
 
@@ -147,6 +150,7 @@ export function OhlcvChart({
   symbol,
   splitActive = false,
   onToggleSplit,
+  onCloseSplit,
   compactMode = false,
 }: Props) {
   const [tf, setTf] = useState<TimeframeKey>("all");
@@ -785,15 +789,36 @@ export function OhlcvChart({
             <button
               type="button"
               onClick={onToggleSplit}
-              className={`inline-flex h-8 items-center gap-1 rounded-2xl px-2.5 text-[11px] font-bold transition ${
+              className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-bold transition ${
                 splitActive
                   ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
                   : "bg-[#14182D] text-[#CBD5E1] hover:bg-[#1C223D] hover:text-white"
               }`}
-              title="Compare two live DEX pools side-by-side"
+              title={splitActive ? "Return to single chart" : "Compare two live DEX pools side-by-side"}
             >
-              <Columns2 className="h-3.5 w-3.5" strokeWidth={2.5} />
-              <span className="hidden sm:inline">2× Split</span>
+              {splitActive ? (
+                <>
+                  <Square className="h-3 w-3" strokeWidth={2.5} />
+                  <span>1× Single</span>
+                </>
+              ) : (
+                <>
+                  <Columns2 className="h-3.5 w-3.5" strokeWidth={2.5} />
+                  <span className="hidden sm:inline">2× Split</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {onCloseSplit && !expanded && (
+            <button
+              type="button"
+              onClick={onCloseSplit}
+              className="inline-flex h-8 items-center gap-1 rounded-full bg-[#F43F5E]/15 px-3 text-[11px] font-bold text-[#FDA4AF] transition hover:bg-[#F43F5E]/25 hover:text-white"
+              title="Close comparison chart"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+              <span>Close</span>
             </button>
           )}
 
@@ -928,7 +953,7 @@ export function OhlcvChart({
               )}
             </div>
 
-            {activeCandle && (
+            {activeCandle && !compactMode && (
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
                 <span className="font-medium text-[#8B93A7]">
                   {formatCandleTime(activeCandle.timestamp, tf)}

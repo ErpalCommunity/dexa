@@ -525,7 +525,7 @@ export function DexaTerminal() {
       <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-3 px-3 pb-6 pt-3 xl:grid-cols-12">
         {/* LEFT PANE (xl:col-span-3): Live Cross-DEX Arbitrage & Spread Scanner */}
         <aside
-          className={`flex flex-col rounded-2xl bg-[#0D1020] p-3 xl:col-span-3 xl:flex ${
+          className={`flex flex-col self-start rounded-2xl bg-[#0D1020] p-3 xl:col-span-3 xl:flex ${
             mobilePane === "scanner" ? "flex" : "hidden"
           }`}
         >
@@ -610,7 +610,7 @@ export function DexaTerminal() {
           </div>
 
           {/* Scanner List */}
-          <div className="mt-2.5 flex-1 space-y-1.5 overflow-y-auto pr-0.5 tabular-nums xl:max-h-[760px]">
+          <div className="mt-2.5 space-y-1.5 overflow-y-auto pr-0.5 tabular-nums xl:max-h-[760px]">
             {scannerLoading && spreads.length === 0 ? (
               Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="h-14 animate-pulse rounded-xl bg-[#14182D]" />
@@ -830,6 +830,7 @@ export function DexaTerminal() {
                       poolLabel={`${comparePool.dex} · ${comparePool.pairName} (Compare)`}
                       initialCandles={compareCandles.length > 0 ? compareCandles : poolCandles}
                       symbol={market.symbol}
+                      onCloseSplit={() => setSplitMode(false)}
                       compactMode
                     />
                   )}
@@ -932,7 +933,7 @@ export function DexaTerminal() {
 
         {/* RIGHT PANE (xl:col-span-3): Two-Way Execution Desk + Live Jupiter Slippage Curve */}
         <aside
-          className={`min-w-0 space-y-3 xl:col-span-3 xl:block ${
+          className={`min-w-0 space-y-3 self-start xl:col-span-3 xl:block ${
             mobilePane === "trade" ? "block" : "hidden"
           }`}
         >

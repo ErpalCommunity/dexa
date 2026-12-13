@@ -106,6 +106,25 @@ export interface SearchTokenItem {
   dex: string;
 }
 
+export interface SpreadScannerItem {
+  address: string;
+  symbol: string;
+  name: string;
+  imageUrl: string | null;
+  priceUsd: number;
+  priceChange24h: number | null;
+  spreadBps: number;
+  spreadPct: number;
+  bestBuyDex: string;
+  bestBuyPrice: number;
+  bestSellDex: string;
+  bestSellPrice: number;
+  poolCount: number;
+  totalLiquidityUsd: number;
+  totalVolume24hUsd: number;
+  estArbPer10kUsd: number;
+}
+
 export interface TradeQuoteResult {
   side: "buy" | "sell";
   inputMint: string;

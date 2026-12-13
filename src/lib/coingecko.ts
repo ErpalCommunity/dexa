@@ -5,6 +5,7 @@ import {
   OhlcvCandle,
   RadarPoolOpportunity,
   SearchTokenItem,
+  SpreadScannerItem,
   TimeframeKey,
 } from "./types";
 
@@ -377,6 +378,7 @@ export async function fetchTokenMultiPoolMarket(address: string, tf: TimeframeKe
   const tokenAddressLower = address.toLowerCase();
 
   const pools: DexPoolQuote[] = [];
+  const baseOnlyPools: DexPoolQuote[] = [];
   for (const p of rawPools) {
     const pa = (p.attributes ?? {}) as Record<string, unknown>;
     const rels = (p.relationships ?? {}) as Record<string, Record<string, Record<string, string>>>;
@@ -398,7 +400,7 @@ export async function fetchTokenMultiPoolMarket(address: string, tf: TimeframeKe
 
     if (!priceUsd || priceUsd <= 0 || liquidityUsd < 1_000) continue;
 
-    pools.push({
+    const entry: DexPoolQuote = {
       poolAddress: String(pa.address || String(p.id ?? "").replace(/^solana_/, "")),
       dex: formatDexName(rels?.dex?.data?.id || "Solana DEX"),
       pairName: String(pa.name ?? "SOL Pool"),
@@ -408,13 +410,17 @@ export async function fetchTokenMultiPoolMarket(address: string, tf: TimeframeKe
       priceChange24h: toNum(changes?.h24),
       buys24h,
       sells24h,
-      buyPressurePct: totalTx > 0 ? (buys24h / totalTx) * 100 : 50,
+      buyPressurePct: totalTx > 0 ? Math.round((buys24h / totalTx) * 100) : 50,
       createdAt: (pa.pool_created_at as string) || null,
-    });
+    };
+    pools.push(entry);
+    if (isBase) baseOnlyPools.push(entry);
   }
 
-  pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
-  const topPools = pools.slice(0, 8);
+  // Prefer pools where this token is the base_token so OHLCV candles always plot THIS token's price
+  const canonicalPools = baseOnlyPools.length >= 2 ? baseOnlyPools : pools;
+  canonicalPools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+  const topPools = canonicalPools.slice(0, 8);
 
   // Filter pools with >= $10k liquidity (or fallback to all topPools) for realistic cross-DEX spread
   const liquidPools = topPools.filter((p) => p.liquidityUsd >= 10_000);
@@ -644,4 +650,178 @@ export async function searchSolanaTokens(query: string): Promise<SearchTokenItem
   // Rank canonical actively traded tokens first by 24h volume + liquidity
   results.sort((a, b) => b.volume24hUsd * 2 + b.liquidityUsd - (a.volume24hUsd * 2 + a.liquidityUsd));
   return results.slice(0, 8);
+}
+
+const CORE_SPREAD_MARKETS: Array<{
+  address: string;
+  symbol: string;
+  name: string;
+  imageUrl: string;
+}> = [
+  {
+    address: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    symbol: "JUP",
+    name: "Jupiter",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+  },
+  {
+    address: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    symbol: "BONK",
+    name: "Bonk",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587",
+  },
+  {
+    address: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    symbol: "WIF",
+    name: "dogwifhat",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428",
+  },
+  {
+    address: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+    symbol: "PYTH",
+    name: "Pyth Network",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/31924/large/pyth.png?1701245725",
+  },
+  {
+    address: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+    symbol: "RAY",
+    name: "Raydium",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/13928/large/PSigc4ie_400x400.jpg?1696513668",
+  },
+  {
+    address: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+    symbol: "JTO",
+    name: "Jito",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/33228/large/jto.png?1701137022",
+  },
+  {
+    address: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+    symbol: "ORCA",
+    name: "Orca",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/17547/large/Orca_Logo.png?1696517083",
+  },
+  {
+    address: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+    symbol: "POPCAT",
+    name: "Popcat",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/33760/large/image.jpg?1702964227",
+  },
+  {
+    address: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+    symbol: "KMNO",
+    name: "Kamino",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/35801/large/tPxySnRg_400x400.jpg?1709800253",
+  },
+  {
+    address: "So11111111111111111111111111111111111111112",
+    symbol: "SOL",
+    name: "Solana",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
+  },
+];
+
+export async function fetchCrossDexSpreadScanner(): Promise<SpreadScannerItem[]> {
+  const cached = getCached<SpreadScannerItem[]>("cg:spread_scanner_v1");
+  if (cached) return cached;
+
+  const settled = await Promise.allSettled(
+    CORE_SPREAD_MARKETS.map(async (m): Promise<SpreadScannerItem | null> => {
+      const res = await fetchOnchain<Record<string, unknown>>(
+        `/networks/solana/tokens/${encodeURIComponent(m.address)}/pools?page=1`,
+        60_000
+      );
+      const rawPools = (res.data?.data ?? []) as Array<Record<string, unknown>>;
+      if (!Array.isArray(rawPools) || rawPools.length === 0) return null;
+
+      const lower = m.address.toLowerCase();
+      const parsed: Array<{
+        dex: string;
+        priceUsd: number;
+        liquidityUsd: number;
+        volume24hUsd: number;
+        priceChange24h: number | null;
+        isBase: boolean;
+      }> = [];
+
+      for (const p of rawPools) {
+        const pa = (p.attributes ?? {}) as Record<string, unknown>;
+        const rels = (p.relationships ?? {}) as Record<
+          string,
+          Record<string, Record<string, string>>
+        >;
+        const baseId = String(rels?.base_token?.data?.id ?? "")
+          .replace(/^solana_/, "")
+          .toLowerCase();
+        const isBase = baseId === lower;
+        const priceUsd = isBase
+          ? toNum(pa.base_token_price_usd)
+          : toNum(pa.quote_token_price_usd) ?? toNum(pa.base_token_price_usd);
+        const liquidityUsd = toNum(pa.reserve_in_usd) ?? 0;
+        const volume24hUsd =
+          toNum((pa.volume_usd as Record<string, string> | undefined)?.h24) ?? 0;
+        const priceChange24h = toNum(
+          (pa.price_change_percentage as Record<string, string> | undefined)?.h24
+        );
+        if (!priceUsd || priceUsd <= 0 || liquidityUsd < 10_000) continue;
+
+        parsed.push({
+          dex: formatDexName(rels?.dex?.data?.id || "Solana DEX"),
+          priceUsd,
+          liquidityUsd,
+          volume24hUsd,
+          priceChange24h,
+          isBase,
+        });
+      }
+
+      const baseOnly = parsed.filter((x) => x.isBase);
+      const effective = baseOnly.length >= 2 ? baseOnly : parsed;
+      if (effective.length === 0) return null;
+      effective.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+      const top = effective.slice(0, 8);
+
+      const byPrice = [...top].sort((a, b) => a.priceUsd - b.priceUsd);
+      const bestBuy = byPrice[0];
+      const bestSell = byPrice[byPrice.length - 1];
+      const spreadPct =
+        bestBuy.priceUsd > 0
+          ? ((bestSell.priceUsd - bestBuy.priceUsd) / bestBuy.priceUsd) * 100
+          : 0;
+      const spreadBps = Math.round(spreadPct * 100);
+      const totalLiquidityUsd = top.reduce((acc, x) => acc + x.liquidityUsd, 0);
+      const totalVolume24hUsd = top.reduce((acc, x) => acc + x.volume24hUsd, 0);
+
+      return {
+        address: m.address,
+        symbol: m.symbol,
+        name: m.name,
+        imageUrl: m.imageUrl,
+        priceUsd: top[0].priceUsd,
+        priceChange24h: top[0].priceChange24h,
+        spreadBps,
+        spreadPct,
+        bestBuyDex: bestBuy.dex,
+        bestBuyPrice: bestBuy.priceUsd,
+        bestSellDex: bestSell.dex,
+        bestSellPrice: bestSell.priceUsd,
+        poolCount: rawPools.length,
+        totalLiquidityUsd,
+        totalVolume24hUsd,
+        estArbPer10kUsd: Number(((10_000 * spreadPct) / 100).toFixed(2)),
+      };
+    })
+  );
+
+  const items = settled
+    .filter(
+      (r): r is PromiseFulfilledResult<SpreadScannerItem | null> =>
+        r.status === "fulfilled" && r.value !== null
+    )
+    .map((r) => r.value as SpreadScannerItem)
+    .sort((a, b) => b.spreadBps - a.spreadBps);
+
+  if (items.length > 0) {
+    setCached("cg:spread_scanner_v1", items, 60_000);
+  }
+  return items;
 }

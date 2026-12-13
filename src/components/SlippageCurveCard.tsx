@@ -27,14 +27,14 @@ export function SlippageCurveCard({ points, symbol }: Props) {
   return (
     <section className="rounded-lg bg-[#0F111A] p-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Gauge className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
-          <h2 className="text-sm font-bold tracking-tight text-[#F8FAFC]">
+        <div className="flex items-center gap-1.5">
+          <Gauge className="h-4 w-4 shrink-0 text-[#818CF8]" strokeWidth={2.5} />
+          <h2 className="whitespace-nowrap text-xs font-bold tracking-tight text-[#F8FAFC]">
             Jupiter Slippage Curve
           </h2>
         </div>
-        <span className="rounded-md bg-[#161926] px-2 py-0.5 text-[11px] font-bold text-[#8B93A7]">
-          Live 4-Size Sim
+        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#161926] px-2 py-0.5 text-[10px] font-bold text-[#8B93A7]">
+          4-Size Sim
         </span>
       </div>
 

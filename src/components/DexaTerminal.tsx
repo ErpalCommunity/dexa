@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
+  ArrowLeftRight,
   ArrowUpRight,
-  BarChart3,
+  Calculator,
   Check,
   Copy,
   Flame,
+  Layers,
   Loader2,
-  Radar,
+  Radio,
   RefreshCw,
   Search,
   Sparkles,
@@ -23,50 +24,20 @@ import { CrossDexSpreadMatrix } from "@/components/CrossDexSpreadMatrix";
 import { SlippageCurveCard } from "@/components/SlippageCurveCard";
 import { LiveTradeTape } from "@/components/LiveTradeTape";
 import { TradeExecutionDesk } from "@/components/TradeExecutionDesk";
+import { ArbitrageCalculator } from "@/components/ArbitrageCalculator";
 import {
   DexPoolQuote,
   OhlcvCandle,
   RadarPoolOpportunity,
   SearchTokenItem,
+  SpreadScannerItem,
   TokenMarketTerminalData,
 } from "@/lib/types";
 import { formatPct, formatPrice, formatShortAddr, formatUsd } from "@/lib/format";
 
 const SOL_ICON =
   "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989";
-
-const QUICK_MARKETS = [
-  {
-    symbol: "JUP",
-    name: "Jupiter",
-    address: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-    logo: "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
-  },
-  {
-    symbol: "BONK",
-    name: "Bonk",
-    address: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-    logo: "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587",
-  },
-  {
-    symbol: "WIF",
-    name: "dogwifhat",
-    address: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
-    logo: "https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428",
-  },
-  {
-    symbol: "PYTH",
-    name: "Pyth Network",
-    address: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
-    logo: "https://coin-images.coingecko.com/coins/images/31924/large/pyth.png?1701245725",
-  },
-  {
-    symbol: "SOL",
-    name: "Wrapped SOL",
-    address: "So11111111111111111111111111111111111111112",
-    logo: SOL_ICON,
-  },
-];
+const DEFAULT_MINT = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 
 function TokenAvatar({
   src,
@@ -104,16 +75,19 @@ function TokenAvatar({
 }
 
 export function DexaTerminal() {
-  const [mode, setMode] = useState<"radar" | "terminal">("radar");
-  const [radarTab, setRadarTab] = useState<"trending" | "new">("trending");
+  const [scannerTab, setScannerTab] = useState<"spreads" | "trending" | "new">("spreads");
+  const [bottomTab, setBottomTab] = useState<"venues" | "arb" | "flow">("venues");
+  const [mobilePane, setMobilePane] = useState<"chart" | "scanner" | "trade">("chart");
 
   const [solUsd, setSolUsd] = useState<number | null>(null);
+  const [spreads, setSpreads] = useState<SpreadScannerItem[]>([]);
   const [trendingPools, setTrendingPools] = useState<RadarPoolOpportunity[]>([]);
   const [newPools, setNewPools] = useState<RadarPoolOpportunity[]>([]);
-  const [radarLoading, setRadarLoading] = useState(true);
+  const [scannerLoading, setScannerLoading] = useState(true);
 
+  const [activeMint, setActiveMint] = useState<string>(DEFAULT_MINT);
   const [market, setMarket] = useState<TokenMarketTerminalData | null>(null);
-  const [marketLoading, setMarketLoading] = useState(false);
+  const [marketLoading, setMarketLoading] = useState(true);
   const [marketError, setMarketError] = useState<string | null>(null);
   const [selectedPool, setSelectedPool] = useState<DexPoolQuote | null>(null);
   const [poolCandles, setPoolCandles] = useState<OhlcvCandle[]>([]);
@@ -125,31 +99,77 @@ export function DexaTerminal() {
   const [copied, setCopied] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
+  const initialLoadedRef = useRef(false);
 
-  const loadRadar = useCallback(async () => {
-    setRadarLoading(true);
+  const openMarket = useCallback(async (address: string) => {
+    const clean = address.trim();
+    if (!clean) return;
+    setActiveMint(clean);
+    setSearchOpen(false);
+    setMarketLoading(true);
+    setMarketError(null);
+
     try {
-      const res = await fetch("/api/radar");
-      if (res.ok) {
-        const data = (await res.json()) as {
-          trending?: RadarPoolOpportunity[];
-          newPools?: RadarPoolOpportunity[];
-          solUsd?: number;
-        };
-        setTrendingPools(data.trending ?? []);
-        setNewPools(data.newPools ?? []);
-        if (typeof data.solUsd === "number" && data.solUsd > 0) {
-          setSolUsd(data.solUsd);
-        }
+      const res = await fetch(`/api/market/${encodeURIComponent(clean)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setMarketError(data.error || "Unable to load market data for this token.");
+        setMarket(null);
+        return;
       }
+      const typed = data as TokenMarketTerminalData;
+      setMarket(typed);
+      setSelectedPool(typed.pools[0] ?? null);
+      setPoolCandles(typed.ohlcv ?? []);
+      if (typed.solUsd > 0) setSolUsd(typed.solUsd);
+    } catch {
+      setMarketError("Network error while loading Solana market telemetry.");
     } finally {
-      setRadarLoading(false);
+      setMarketLoading(false);
     }
   }, []);
 
+  const loadScanner = useCallback(
+    async (autoOpenTopSpread = false) => {
+      setScannerLoading(true);
+      try {
+        const res = await fetch("/api/scanner");
+        if (res.ok) {
+          const data = (await res.json()) as {
+            spreads?: SpreadScannerItem[];
+            trending?: RadarPoolOpportunity[];
+            newPools?: RadarPoolOpportunity[];
+            solUsd?: number;
+          };
+          const list = data.spreads ?? [];
+          setSpreads(list);
+          setTrendingPools(data.trending ?? []);
+          setNewPools(data.newPools ?? []);
+          if (typeof data.solUsd === "number" && data.solUsd > 0) {
+            setSolUsd(data.solUsd);
+          }
+          if (autoOpenTopSpread) {
+            const topSpl =
+              list.find((item) => item.symbol !== "SOL") ?? list[0];
+            openMarket(topSpl?.address ?? DEFAULT_MINT);
+          }
+        } else if (autoOpenTopSpread) {
+          openMarket(DEFAULT_MINT);
+        }
+      } catch {
+        if (autoOpenTopSpread) openMarket(DEFAULT_MINT);
+      } finally {
+        setScannerLoading(false);
+      }
+    },
+    [openMarket]
+  );
+
   useEffect(() => {
-    loadRadar();
-  }, [loadRadar]);
+    if (initialLoadedRef.current) return;
+    initialLoadedRef.current = true;
+    loadScanner(true);
+  }, [loadScanner]);
 
   // Close search dropdown on outside click
   useEffect(() => {
@@ -185,41 +205,13 @@ export function DexaTerminal() {
       } finally {
         if (!cancelled) setSearchLoading(false);
       }
-    }, 260);
+    }, 240);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
   }, [query]);
-
-  const openMarket = useCallback(async (address: string) => {
-    const clean = address.trim();
-    if (!clean) return;
-    setMode("terminal");
-    setSearchOpen(false);
-    setMarketLoading(true);
-    setMarketError(null);
-
-    try {
-      const res = await fetch(`/api/market/${encodeURIComponent(clean)}`);
-      const data = await res.json();
-      if (!res.ok) {
-        setMarketError(data.error || "Unable to load market data for this token.");
-        setMarket(null);
-        return;
-      }
-      const typed = data as TokenMarketTerminalData;
-      setMarket(typed);
-      setSelectedPool(typed.pools[0] ?? null);
-      setPoolCandles(typed.ohlcv ?? []);
-      if (typed.solUsd > 0) setSolUsd(typed.solUsd);
-    } catch {
-      setMarketError("Network error while loading Solana market telemetry.");
-    } finally {
-      setMarketLoading(false);
-    }
-  }, []);
 
   async function handleSelectPoolFromMatrix(pool: DexPoolQuote) {
     setSelectedPool(pool);
@@ -232,7 +224,7 @@ export function DexaTerminal() {
         }
       }
     } catch {
-      // keep existing candles if pool switch fails
+      // keep current candles on pool switch error
     }
   }
 
@@ -240,12 +232,15 @@ export function DexaTerminal() {
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    // Direct Solana base58 mint check
     if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed)) {
+      setQuery("");
+      setMobilePane("chart");
       openMarket(trimmed);
       return;
     }
     if (searchResults.length > 0) {
+      setQuery("");
+      setMobilePane("chart");
       openMarket(searchResults[0].address);
     }
   }
@@ -253,123 +248,50 @@ export function DexaTerminal() {
   function handleCopyAddress(addr: string) {
     navigator.clipboard?.writeText(addr);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    setTimeout(() => setCopied(false), 1500);
   }
 
-  const activeRadarList = radarTab === "trending" ? trendingPools : newPools;
+  const whaleCount = market ? market.trades.filter((t) => t.isWhale).length : 0;
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Symmetric 3-Zone Header */}
-      <header className="sticky top-0 z-30 bg-[#07080D]/85 backdrop-blur-md">
-        <div className="mx-auto grid h-14 max-w-6xl grid-cols-2 items-center gap-3 px-4 sm:grid-cols-3">
-          {/* Left: Brand Mark */}
-          <div className="flex items-center">
+      {/* Pro Terminal Top Execution Bar (Exact h-8 Control Symmetry) */}
+      <header className="sticky top-0 z-30 bg-[#07080D]/92 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3">
+          {/* Left: Brand + Inline Command Search */}
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => setMode("radar")}
-              className="inline-flex items-center gap-2 text-left transition hover:opacity-90"
+              onClick={() => loadScanner(false)}
+              className="inline-flex shrink-0 items-center gap-2 text-left transition hover:opacity-90"
+              title="Refresh live spread scanner"
             >
-              <DexaLogo size={24} />
-              <span className="text-base font-bold tracking-tight text-[#F8FAFC]">dexa</span>
+              <DexaLogo size={22} />
+              <span className="text-sm font-bold tracking-tight text-[#F8FAFC]">dexa</span>
             </button>
-          </div>
 
-          {/* Center: Mode Switcher (h-8 exact symmetry) */}
-          <div className="hidden justify-center sm:flex">
-            <div className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0F111A] p-1">
-              <button
-                type="button"
-                onClick={() => setMode("radar")}
-                className={`inline-flex h-6 items-center gap-1.5 rounded-md px-3 text-xs font-bold transition ${
-                  mode === "radar"
-                    ? "bg-[#1D2133] text-[#F8FAFC]"
-                    : "text-[#8B93A7] hover:text-[#F8FAFC]"
-                }`}
-              >
-                <Radar className="h-3.5 w-3.5" strokeWidth={2.5} />
-                Market Radar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (market) {
-                    setMode("terminal");
-                  } else {
-                    openMarket(QUICK_MARKETS[0].address);
-                  }
-                }}
-                className={`inline-flex h-6 items-center gap-1.5 rounded-md px-3 text-xs font-bold transition ${
-                  mode === "terminal"
-                    ? "bg-[#1D2133] text-[#F8FAFC]"
-                    : "text-[#8B93A7] hover:text-[#F8FAFC]"
-                }`}
-              >
-                <BarChart3 className="h-3.5 w-3.5" strokeWidth={2.5} />
-                Terminal
-              </button>
-            </div>
-          </div>
-
-          {/* Right: Live SOL Price + Connect Wallet (both h-8) */}
-          <div className="flex items-center justify-end gap-2">
-            {solUsd !== null && (
-              <button
-                type="button"
-                onClick={() => openMarket(QUICK_MARKETS[4].address)}
-                className="hidden h-8 items-center gap-1.5 rounded-lg bg-[#0F111A] px-2.5 text-xs font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#161926] hover:text-white md:inline-flex"
-                title="Live SOL spot price via CoinGecko"
-              >
-                <img
-                  src={SOL_ICON}
-                  alt="SOL"
-                  width={15}
-                  height={15}
-                  className="h-3.5 w-3.5 rounded-full object-cover"
+            <div ref={searchRef} className="relative w-44 sm:w-64 lg:w-72">
+              <form onSubmit={handleSearchSubmit} className="relative flex items-center">
+                <Search
+                  className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8B93A7]"
+                  strokeWidth={2.5}
                 />
-                <span>${solUsd.toFixed(2)}</span>
-              </button>
-            )}
-            <ConnectWalletButton />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-10 pt-4">
-        {/* Command Search + Quick Market Chips */}
-        <div className="mx-auto w-full max-w-3xl">
-          {mode === "radar" && (
-            <div className="mb-5 text-center">
-              <h1 className="text-2xl font-bold tracking-tight text-[#F8FAFC] sm:text-3xl">
-                Trade Solana spreads with live execution depth.
-              </h1>
-              <p className="mt-1.5 text-xs font-medium text-[#8B93A7] sm:text-sm">
-                Compare Raydium, Orca, Meteora &amp; PumpSwap prices, simulate Jupiter slippage curves, and execute two-way swaps.
-              </p>
-            </div>
-          )}
-
-          <div ref={searchRef} className="relative">
-            <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-              <Search
-                className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#8B93A7]"
-                strokeWidth={2.5}
-              />
-              <input
-                type="text"
-                value={query}
-                onFocus={() => {
-                  if (searchResults.length > 0) setSearchOpen(true);
-                }}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search any Solana token or paste mint address (e.g. JUP, BONK, WIF)..."
-                className="h-11 w-full rounded-lg bg-[#0F111A] pl-10 pr-24 text-sm font-bold text-[#F8FAFC] outline-none transition placeholder:font-medium placeholder:text-[#64748B] focus:bg-[#141724]"
-              />
-              <div className="absolute right-2 flex items-center gap-1">
-                {searchLoading && (
-                  <Loader2 className="h-4 w-4 animate-spin text-[#818CF8]" strokeWidth={2.5} />
-                )}
-                {query && (
+                <input
+                  type="text"
+                  value={query}
+                  onFocus={() => {
+                    if (searchResults.length > 0) setSearchOpen(true);
+                  }}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search token or mint..."
+                  className="h-8 w-full rounded-lg bg-[#0F111A] pl-8 pr-7 text-xs font-bold text-[#F8FAFC] outline-none transition placeholder:font-medium placeholder:text-[#64748B] focus:bg-[#161926]"
+                />
+                {searchLoading ? (
+                  <Loader2
+                    className="absolute right-2 h-3.5 w-3.5 animate-spin text-[#818CF8]"
+                    strokeWidth={2.5}
+                  />
+                ) : query ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -377,453 +299,527 @@ export function DexaTerminal() {
                       setSearchResults([]);
                       setSearchOpen(false);
                     }}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
+                    className="absolute right-1.5 inline-flex h-5 w-5 items-center justify-center rounded text-[#8B93A7] hover:text-white"
                     aria-label="Clear search"
                   >
-                    <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    <X className="h-3 w-3" strokeWidth={2.5} />
                   </button>
-                )}
-                <button
-                  type="submit"
-                  className="inline-flex h-7 items-center rounded-md bg-[#6366F1] px-2.5 text-xs font-bold text-white transition hover:bg-[#5558E6]"
-                >
-                  Open
-                </button>
-              </div>
-            </form>
+                ) : null}
+              </form>
 
-            {/* Live Search Dropdown */}
-            {searchOpen && searchResults.length > 0 && (
-              <div className="absolute left-0 right-0 top-12 z-40 max-h-80 overflow-y-auto rounded-lg bg-[#0F111A] p-1.5 shadow-2xl">
-                {searchResults.map((item) => (
+              {searchOpen && searchResults.length > 0 && (
+                <div className="absolute left-0 right-0 top-9 z-50 max-h-80 w-72 overflow-y-auto rounded-lg bg-[#0F111A] p-1.5 shadow-2xl sm:w-80">
+                  {searchResults.map((item) => (
+                    <button
+                      key={item.address}
+                      type="button"
+                      onClick={() => {
+                        setQuery("");
+                        setMobilePane("chart");
+                        openMarket(item.address);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-[#161926]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <TokenAvatar src={item.imageUrl} symbol={item.symbol} size={22} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-[#F8FAFC]">
+                              {item.symbol}
+                            </span>
+                            <span className="truncate text-[10px] font-medium text-[#8B93A7]">
+                              {item.dex}
+                            </span>
+                          </div>
+                          <div className="text-[10px] font-bold text-[#64748B]">
+                            Liq {formatUsd(item.liquidityUsd)} · Vol {formatUsd(item.volume24hUsd)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end tabular-nums">
+                        <span className="text-xs font-bold text-[#F8FAFC]">
+                          {formatPrice(item.priceUsd)}
+                        </span>
+                        {item.priceChange24h !== null && (
+                          <span
+                            className={`text-[10px] font-bold ${
+                              item.priceChange24h >= 0 ? "text-[#22C55E]" : "text-[#F43F5E]"
+                            }`}
+                          >
+                            {formatPct(item.priceChange24h)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Center: Live Active Pair Telemetry Strip (Desktop) */}
+          {market && (
+            <div className="hidden items-center gap-3 tabular-nums lg:flex">
+              <div className="flex items-center gap-2">
+                <TokenAvatar src={market.imageUrl} symbol={market.symbol} size={20} />
+                <span className="text-xs font-bold text-[#F8FAFC]">{market.symbol}/USD</span>
+                <span className="text-xs font-bold text-[#F8FAFC]">
+                  {formatPrice(market.priceUsd)}
+                </span>
+                {market.priceChange24h !== null && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      market.priceChange24h >= 0
+                        ? "bg-[#22C55E]/15 text-[#22C55E]"
+                        : "bg-[#F43F5E]/15 text-[#F43F5E]"
+                    }`}
+                  >
+                    {formatPct(market.priceChange24h)}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px] font-bold">
+                <span className="rounded-md bg-[#6366F1]/20 px-2 py-1 text-[#A5B4FC]">
+                  Spread {market.spread.spreadBps} bps
+                </span>
+                <span className="rounded-md bg-[#0F111A] px-2 py-1 text-[#CBD5E1]">
+                  Liq {formatUsd(market.spread.totalLiquidityUsd)}
+                </span>
+                <span className="hidden rounded-md bg-[#0F111A] px-2 py-1 text-[#CBD5E1] xl:inline-flex">
+                  24h Vol {formatUsd(market.spread.totalVolume24hUsd)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Right: SOL Spot + CoinGecko Attribution + Connect Wallet (all h-8) */}
+          <div className="flex shrink-0 items-center gap-2">
+            {solUsd !== null && (
+              <button
+                type="button"
+                onClick={() => openMarket("So11111111111111111111111111111111111111112")}
+                className="hidden h-8 items-center gap-1.5 rounded-lg bg-[#0F111A] px-2.5 text-xs font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#161926] hover:text-white md:inline-flex"
+                title="Live SOL price via CoinGecko"
+              >
+                <img
+                  src={SOL_ICON}
+                  alt="SOL"
+                  width={14}
+                  height={14}
+                  className="h-3.5 w-3.5 rounded-full object-cover"
+                />
+                <span>${solUsd.toFixed(2)}</span>
+              </button>
+            )}
+            <div className="hidden 2xl:block">
+              <CoinGeckoBadge compact />
+            </div>
+            <ConnectWalletButton />
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile / Tablet Pane Switcher */}
+      <div className="mx-auto flex w-full max-w-[1440px] px-3 pt-2 xl:hidden">
+        <div className="grid h-8 w-full grid-cols-3 gap-1 rounded-lg bg-[#0F111A] p-1">
+          <button
+            type="button"
+            onClick={() => setMobilePane("scanner")}
+            className={`rounded-md text-xs font-bold transition ${
+              mobilePane === "scanner" ? "bg-[#6366F1] text-white" : "text-[#8B93A7]"
+            }`}
+          >
+            Spread Scanner
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane("chart")}
+            className={`rounded-md text-xs font-bold transition ${
+              mobilePane === "chart" ? "bg-[#6366F1] text-white" : "text-[#8B93A7]"
+            }`}
+          >
+            Chart &amp; Venues
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane("trade")}
+            className={`rounded-md text-xs font-bold transition ${
+              mobilePane === "trade" ? "bg-[#6366F1] text-white" : "text-[#8B93A7]"
+            }`}
+          >
+            Trade Desk
+          </button>
+        </div>
+      </div>
+
+      {/* Main 3-Pane Pro Trading Workspace (DexScreener / Hyperliquid Layout) */}
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-3 px-3 pb-6 pt-3 xl:grid-cols-12">
+        {/* LEFT PANE (xl:col-span-3): Live Cross-DEX Arbitrage & Spread Scanner */}
+        <aside
+          className={`flex flex-col rounded-lg bg-[#0F111A] p-3 xl:col-span-3 xl:flex ${
+            mobilePane === "scanner" ? "flex" : "hidden"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <ArrowLeftRight className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
+              <h1 className="text-xs font-bold tracking-tight text-[#F8FAFC]">
+                Cross-DEX Spread Scanner
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadScanner(false)}
+              disabled={scannerLoading}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#161926] text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
+              title="Rescan all Solana DEX spreads"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${scannerLoading ? "animate-spin text-[#818CF8]" : ""}`}
+                strokeWidth={2.5}
+              />
+            </button>
+          </div>
+
+          {/* Scanner Mode Tabs */}
+          <div className="mt-2.5 grid h-8 grid-cols-3 gap-1 rounded-lg bg-[#07080D] p-1">
+            <button
+              type="button"
+              onClick={() => setScannerTab("spreads")}
+              className={`inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+                scannerTab === "spreads"
+                  ? "bg-[#6366F1] text-white"
+                  : "text-[#8B93A7] hover:text-white"
+              }`}
+            >
+              <ArrowLeftRight className="h-3 w-3" strokeWidth={2.5} />
+              Spreads
+            </button>
+            <button
+              type="button"
+              onClick={() => setScannerTab("trending")}
+              className={`inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+                scannerTab === "trending"
+                  ? "bg-[#6366F1] text-white"
+                  : "text-[#8B93A7] hover:text-white"
+              }`}
+            >
+              <Flame className="h-3 w-3" strokeWidth={2.5} />
+              Hot
+            </button>
+            <button
+              type="button"
+              onClick={() => setScannerTab("new")}
+              className={`inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+                scannerTab === "new"
+                  ? "bg-[#6366F1] text-white"
+                  : "text-[#8B93A7] hover:text-white"
+              }`}
+            >
+              <Sparkles className="h-3 w-3" strokeWidth={2.5} />
+              New
+            </button>
+          </div>
+
+          {/* Scanner List */}
+          <div className="mt-2.5 flex-1 space-y-1.5 overflow-y-auto pr-0.5 tabular-nums xl:max-h-[760px]">
+            {scannerLoading && spreads.length === 0 ? (
+              Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-14 animate-pulse rounded-md bg-[#161926]" />
+              ))
+            ) : scannerTab === "spreads" ? (
+              spreads.map((item) => {
+                const isSelected = activeMint === item.address;
+                const isHotSpread = item.spreadBps >= 50;
+                return (
                   <button
                     key={item.address}
                     type="button"
                     onClick={() => {
-                      setQuery("");
+                      setMobilePane("chart");
                       openMarket(item.address);
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left transition hover:bg-[#161926]"
+                    className={`w-full rounded-md px-2.5 py-2 text-left transition ${
+                      isSelected ? "bg-[#1B1F32]" : "bg-[#161926]/55 hover:bg-[#161926]"
+                    }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <TokenAvatar src={item.imageUrl} symbol={item.symbol} size={26} />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-bold text-[#F8FAFC]">
-                            {item.symbol}
-                          </span>
-                          <span className="truncate text-[11px] font-medium text-[#8B93A7]">
-                            {item.name}
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-bold text-[#64748B]">
-                          {item.dex} · Liq {formatUsd(item.liquidityUsd)} · Vol {formatUsd(item.volume24hUsd)}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <TokenAvatar src={item.imageUrl} symbol={item.symbol} size={24} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-[#F8FAFC]">
+                              {item.symbol}
+                            </span>
+                            <span
+                              className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                isHotSpread
+                                  ? "bg-[#6366F1]/25 text-[#A5B4FC]"
+                                  : "bg-[#0F111A] text-[#CBD5E1]"
+                              }`}
+                            >
+                              {item.spreadBps} bps
+                            </span>
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] font-bold text-[#8B93A7]">
+                            {item.bestBuyDex} → {item.bestSellDex}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex shrink-0 flex-col items-end tabular-nums">
-                      <span className="text-xs font-bold text-[#F8FAFC]">
-                        {formatPrice(item.priceUsd)}
-                      </span>
-                      {item.priceChange24h !== null && (
+                      <div className="flex shrink-0 flex-col items-end">
+                        <span className="text-xs font-bold text-[#F8FAFC]">
+                          {formatPrice(item.priceUsd)}
+                        </span>
+                        <span className="text-[10px] font-bold text-[#22C55E]">
+                          +${item.estArbPer10kUsd.toFixed(0)} / $10K
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              (scannerTab === "trending" ? trendingPools : newPools).map((row) => {
+                const isSelected = activeMint === row.address;
+                return (
+                  <button
+                    key={row.poolAddress}
+                    type="button"
+                    onClick={() => {
+                      setMobilePane("chart");
+                      openMarket(row.address);
+                    }}
+                    className={`w-full rounded-md px-2.5 py-2 text-left transition ${
+                      isSelected ? "bg-[#1B1F32]" : "bg-[#161926]/55 hover:bg-[#161926]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <TokenAvatar src={row.imageUrl} symbol={row.symbol} size={24} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-[#F8FAFC]">
+                              {row.symbol}
+                            </span>
+                            <span className="rounded bg-[#0F111A] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
+                              {row.dex}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[10px] font-bold text-[#8B93A7]">
+                            Liq {formatUsd(row.liquidityUsd)} · {row.turnoverRatio.toFixed(1)}x
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end">
+                        <span className="text-xs font-bold text-[#F8FAFC]">
+                          {formatPrice(row.priceUsd)}
+                        </span>
                         <span
                           className={`text-[10px] font-bold ${
-                            item.priceChange24h >= 0 ? "text-[#22C55E]" : "text-[#F43F5E]"
+                            (row.priceChange24h ?? 0) >= 0 ? "text-[#22C55E]" : "text-[#F43F5E]"
                           }`}
                         >
-                          {formatPct(item.priceChange24h)}
+                          {formatPct(row.priceChange24h)}
                         </span>
-                      )}
+                      </div>
                     </div>
                   </button>
-                ))}
-              </div>
+                );
+              })
             )}
           </div>
 
-          {/* 1-Click Quick Token Chips with Official CoinGecko Logos */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-            {QUICK_MARKETS.map((tk) => {
-              const isActive = mode === "terminal" && market?.address === tk.address;
-              return (
-                <button
-                  key={tk.address}
-                  type="button"
-                  onClick={() => openMarket(tk.address)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition ${
-                    isActive
-                      ? "bg-[#6366F1] text-white"
-                      : "bg-[#0F111A] text-[#CBD5E1] hover:bg-[#161926] hover:text-white"
-                  }`}
-                >
-                  <img
-                    src={tk.logo}
-                    alt={tk.symbol}
-                    width={16}
-                    height={16}
-                    className="h-4 w-4 rounded-full object-cover"
-                  />
-                  <span>{tk.symbol}</span>
-                </button>
-              );
-            })}
+          <div className="mt-2.5 flex items-center justify-between pt-2 text-[10px] font-bold text-[#64748B]">
+            <span>Ranked by live Cross-DEX bps</span>
+            <span>CoinGecko Onchain</span>
           </div>
-        </div>
+        </aside>
 
-        {/* Mobile Mode Switcher */}
-        <div className="mt-3 flex justify-center sm:hidden">
-          <div className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0F111A] p-1">
-            <button
-              type="button"
-              onClick={() => setMode("radar")}
-              className={`inline-flex h-6 items-center gap-1.5 rounded-md px-3 text-xs font-bold ${
-                mode === "radar" ? "bg-[#1D2133] text-white" : "text-[#8B93A7]"
-              }`}
-            >
-              <Radar className="h-3.5 w-3.5" strokeWidth={2.5} />
-              Radar
-            </button>
-            <button
-              type="button"
-              onClick={() => (market ? setMode("terminal") : openMarket(QUICK_MARKETS[0].address))}
-              className={`inline-flex h-6 items-center gap-1.5 rounded-md px-3 text-xs font-bold ${
-                mode === "terminal" ? "bg-[#1D2133] text-white" : "text-[#8B93A7]"
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5" strokeWidth={2.5} />
-              Terminal
-            </button>
-          </div>
-        </div>
-
-        {/* VIEW 1: LIVE SOLANA MARKET RADAR */}
-        {mode === "radar" && (
-          <section className="mt-6 rounded-lg bg-[#0F111A] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#07080D] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setRadarTab("trending")}
-                    className={`inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
-                      radarTab === "trending"
-                        ? "bg-[#6366F1] text-white"
-                        : "text-[#8B93A7] hover:text-[#F8FAFC]"
-                    }`}
-                  >
-                    <Flame className="h-3.5 w-3.5" strokeWidth={2.5} />
-                    Trending Pools
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRadarTab("new")}
-                    className={`inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
-                      radarTab === "new"
-                        ? "bg-[#6366F1] text-white"
-                        : "text-[#8B93A7] hover:text-[#F8FAFC]"
-                    }`}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" strokeWidth={2.5} />
-                    New Launches
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={loadRadar}
-                  disabled={radarLoading}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#161926] text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
-                  title="Refresh live radar"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${radarLoading ? "animate-spin text-[#818CF8]" : ""}`}
-                    strokeWidth={2.5}
-                  />
-                </button>
-              </div>
-
-              <CoinGeckoBadge />
+        {/* CENTER PANE (xl:col-span-6): TradingView Pro Chart + Venues / Arb / Order Flow */}
+        <div
+          className={`min-w-0 space-y-3 xl:col-span-6 xl:block ${
+            mobilePane === "chart" ? "block" : "hidden"
+          }`}
+        >
+          {marketLoading && !market ? (
+            <div className="flex h-[460px] flex-col items-center justify-center gap-2.5 rounded-lg bg-[#0F111A]">
+              <Loader2 className="h-6 w-6 animate-spin text-[#818CF8]" strokeWidth={2.5} />
+              <p className="text-xs font-bold text-[#8B93A7]">
+                Loading TradingView candlesticks &amp; multi-DEX liquidity pools…
+              </p>
             </div>
-
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="text-[11px] font-bold text-[#8B93A7]">
-                    <th className="pb-2 pl-2">Market / Venue</th>
-                    <th className="pb-2 text-right">Price</th>
-                    <th className="pb-2 text-right">24h</th>
-                    <th className="pb-2 text-right">Liquidity</th>
-                    <th className="pb-2 text-right">24h Volume</th>
-                    <th className="pb-2 text-right">Vol / Liq</th>
-                    <th className="pb-2 pr-2 text-right">Buy Flow</th>
-                  </tr>
-                </thead>
-                <tbody className="tabular-nums">
-                  {radarLoading && activeRadarList.length === 0 ? (
-                    Array.from({ length: 6 }).map((_, i) => (
-                      <tr key={i}>
-                        <td colSpan={7} className="py-2">
-                          <div className="h-10 w-full animate-pulse rounded-md bg-[#161926]" />
-                        </td>
-                      </tr>
-                    ))
-                  ) : activeRadarList.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-10 text-center font-bold text-[#8B93A7]">
-                        No live pools available right now — try clicking JUP, BONK, or WIF above.
-                      </td>
-                    </tr>
-                  ) : (
-                    activeRadarList.map((row) => (
-                      <tr
-                        key={row.poolAddress}
-                        onClick={() => openMarket(row.address)}
-                        className="cursor-pointer transition hover:bg-[#161926]"
+          ) : marketError && !market ? (
+            <div className="rounded-lg bg-[#0F111A] p-8 text-center">
+              <p className="text-sm font-bold text-[#FDA4AF]">{marketError}</p>
+            </div>
+          ) : market ? (
+            <>
+              {/* Compact Pair Identity Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#0F111A] px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <TokenAvatar src={market.imageUrl} symbol={market.symbol} size={30} />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-[#F8FAFC]">{market.name}</span>
+                      <span className="rounded bg-[#161926] px-1.5 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
+                        {market.symbol}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAddress(market.address)}
+                        className="inline-flex items-center gap-1 rounded bg-[#161926] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#8B93A7] transition hover:text-white"
                       >
-                        <td className="rounded-l-md py-2.5 pl-2 pr-3">
-                          <div className="flex items-center gap-2.5">
-                            <TokenAvatar src={row.imageUrl} symbol={row.symbol} size={28} />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate font-bold text-[#F8FAFC]">
-                                  {row.symbol}
-                                </span>
-                                <span className="rounded bg-[#1D2133] px-1.5 py-0.5 text-[10px] font-bold text-[#A5B4FC]">
-                                  {row.dex}
-                                </span>
-                              </div>
-                              <div className="truncate text-[11px] font-medium text-[#8B93A7]">
-                                {row.name}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 text-right font-bold text-[#F8FAFC]">
-                          {formatPrice(row.priceUsd)}
-                        </td>
-
-                        <td className="py-2.5 text-right">
-                          <span
-                            className={`inline-flex whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
-                              (row.priceChange24h ?? 0) >= 0
-                                ? "bg-[#22C55E]/15 text-[#22C55E]"
-                                : "bg-[#F43F5E]/15 text-[#F43F5E]"
-                            }`}
-                          >
-                            {formatPct(row.priceChange24h)}
-                          </span>
-                        </td>
-
-                        <td className="py-2.5 text-right font-bold text-[#CBD5E1]">
-                          {formatUsd(row.liquidityUsd)}
-                        </td>
-
-                        <td className="py-2.5 text-right font-bold text-[#CBD5E1]">
-                          {formatUsd(row.volume24hUsd)}
-                        </td>
-
-                        <td className="py-2.5 text-right font-bold text-[#818CF8]">
-                          {row.turnoverRatio.toFixed(2)}x
-                        </td>
-
-                        <td className="rounded-r-md py-2.5 pl-3 pr-2 text-right">
-                          <div className="ml-auto flex w-24 flex-col items-end gap-1">
-                            <span className="whitespace-nowrap text-[11px] font-bold text-[#F8FAFC]">
-                              {Math.round(row.buyPressurePct)}%
-                            </span>
-                            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#F43F5E]/40">
-                              <div
-                                className="h-full bg-[#22C55E]"
-                                style={{ width: `${row.buyPressurePct}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {/* VIEW 2: FULL CROSS-DEX TRADING TERMINAL */}
-        {mode === "terminal" && (
-          <div className="mt-5 space-y-3">
-            {marketLoading && (
-              <div className="flex h-72 flex-col items-center justify-center gap-2.5 rounded-lg bg-[#0F111A]">
-                <Loader2 className="h-6 w-6 animate-spin text-[#818CF8]" strokeWidth={2.5} />
-                <p className="text-xs font-bold text-[#8B93A7]">
-                  Aggregating CoinGecko Onchain pools, OHLCV &amp; Jupiter depth curve…
-                </p>
-              </div>
-            )}
-
-            {!marketLoading && marketError && (
-              <div className="flex flex-col items-center justify-center gap-3 rounded-lg bg-[#0F111A] p-8 text-center">
-                <p className="text-sm font-bold text-[#FDA4AF]">{marketError}</p>
-                <button
-                  type="button"
-                  onClick={() => setMode("radar")}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#161926] px-3 text-xs font-bold text-[#F8FAFC] hover:bg-[#1D2133]"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} />
-                  Back to Market Radar
-                </button>
-              </div>
-            )}
-
-            {!marketLoading && market && (
-              <>
-                {/* Token Telemetry Header Strip */}
-                <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-[#0F111A] p-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setMode("radar")}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#161926] text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
-                      title="Back to Market Radar"
-                    >
-                      <ArrowLeft className="h-4 w-4" strokeWidth={2.5} />
-                    </button>
-
-                    <TokenAvatar src={market.imageUrl} symbol={market.symbol} size={38} />
-
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-bold tracking-tight text-[#F8FAFC]">
-                          {market.name}
-                        </h1>
-                        <span className="rounded-md bg-[#161926] px-2 py-0.5 text-xs font-bold text-[#A5B4FC]">
-                          {market.symbol}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyAddress(market.address)}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#161926] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
-                          title="Copy Solana mint address"
-                        >
-                          {formatShortAddr(market.address)}
-                          {copied ? (
-                            <Check className="h-3 w-3 text-[#22C55E]" strokeWidth={2.5} />
-                          ) : (
-                            <Copy className="h-3 w-3" strokeWidth={2.5} />
-                          )}
-                        </button>
-                        <a
-                          href={market.coingeckoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md bg-[#161926] px-2 py-0.5 text-[11px] font-bold text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
-                        >
-                          CoinGecko
-                          <ArrowUpRight className="h-3 w-3" strokeWidth={2.5} />
-                        </a>
-                      </div>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs tabular-nums">
-                        <span className="text-xl font-bold text-[#F8FAFC]">
-                          {formatPrice(market.priceUsd)}
-                        </span>
-                        {market.priceChange24h !== null && (
-                          <span
-                            className={`inline-flex whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold ${
-                              market.priceChange24h >= 0
-                                ? "bg-[#22C55E]/15 text-[#22C55E]"
-                                : "bg-[#F43F5E]/15 text-[#F43F5E]"
-                            }`}
-                          >
-                            {formatPct(market.priceChange24h)} (24h)
-                          </span>
+                        {formatShortAddr(market.address)}
+                        {copied ? (
+                          <Check className="h-2.5 w-2.5 text-[#22C55E]" strokeWidth={2.5} />
+                        ) : (
+                          <Copy className="h-2.5 w-2.5" strokeWidth={2.5} />
                         )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Symmetric Compact Metric Pills */}
-                  <div className="grid w-full grid-cols-2 gap-2 tabular-nums sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-                    <div className="flex flex-col items-end rounded-md bg-[#161926] px-3 py-1.5">
-                      <span className="text-[10px] font-bold text-[#8B93A7]">DEX Liquidity</span>
-                      <span className="inline-flex whitespace-nowrap text-xs font-bold text-[#F8FAFC]">
-                        {formatUsd(market.spread.totalLiquidityUsd)}
-                      </span>
-                    </div>
-                    <div className="flex flex-col items-end rounded-md bg-[#161926] px-3 py-1.5">
-                      <span className="text-[10px] font-bold text-[#8B93A7]">24h Volume</span>
-                      <span className="inline-flex whitespace-nowrap text-xs font-bold text-[#F8FAFC]">
-                        {formatUsd(market.spread.totalVolume24hUsd)}
-                      </span>
-                    </div>
-                    <div className="flex flex-col items-end rounded-md bg-[#161926] px-3 py-1.5">
-                      <span className="text-[10px] font-bold text-[#8B93A7]">Cross-DEX Spread</span>
-                      <span className="inline-flex whitespace-nowrap text-xs font-bold text-[#A5B4FC]">
-                        {market.spread.spreadBps} bps
-                      </span>
-                    </div>
-                    <div className="flex flex-col items-end rounded-md bg-[#161926] px-3 py-1.5">
-                      <span className="text-[10px] font-bold text-[#8B93A7]">
-                        {market.marketCapUsd ? "Market Cap" : "FDV"}
-                      </span>
-                      <span className="inline-flex whitespace-nowrap text-xs font-bold text-[#F8FAFC]">
-                        {formatUsd(market.marketCapUsd ?? market.fdvUsd)}
-                      </span>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Main 12-Column Trading Desk Layout */}
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-                  {/* Left 8 Columns: Chart + Cross-DEX Spread Matrix + Order Flow */}
-                  <div className="space-y-3 lg:col-span-8">
-                    <OhlcvChart
-                      poolAddress={selectedPool?.poolAddress ?? market.primaryPoolAddress}
-                      poolLabel={
-                        selectedPool
-                          ? `${selectedPool.dex} · ${selectedPool.pairName}`
-                          : "Primary Pool"
-                      }
-                      initialCandles={poolCandles}
-                      symbol={market.symbol}
-                    />
-
-                    <CrossDexSpreadMatrix
-                      pools={market.pools}
-                      spread={market.spread}
-                      selectedPoolAddress={selectedPool?.poolAddress ?? market.primaryPoolAddress}
-                      onSelectPool={handleSelectPoolFromMatrix}
-                    />
-
-                    <LiveTradeTape trades={market.trades} />
-                  </div>
-
-                  {/* Right 4 Columns: Two-Way Execution Desk + Jupiter Slippage Curve */}
-                  <div className="space-y-3 lg:col-span-4">
-                    <TradeExecutionDesk token={market} />
-
-                    <SlippageCurveCard points={market.slippageCurve} symbol={market.symbol} />
-
-                    <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0F111A] px-3.5 py-2.5">
-                      <span className="text-[11px] font-bold text-[#8B93A7]">Market Feed</span>
-                      <CoinGeckoBadge compact />
+                      </button>
+                      <a
+                        href={market.coingeckoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 rounded bg-[#161926] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7] transition hover:text-white"
+                      >
+                        CoinGecko
+                        <ArrowUpRight className="h-2.5 w-2.5" strokeWidth={2.5} />
+                      </a>
                     </div>
                   </div>
                 </div>
-              </>
-            )}
-          </div>
-        )}
+
+                {/* Live Price + 2x2 / inline key stats */}
+                <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                  <span className="text-base font-bold text-[#F8FAFC]">
+                    {formatPrice(market.priceUsd)}
+                  </span>
+                  {market.priceChange24h !== null && (
+                    <span
+                      className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                        market.priceChange24h >= 0
+                          ? "bg-[#22C55E]/15 text-[#22C55E]"
+                          : "bg-[#F43F5E]/15 text-[#F43F5E]"
+                      }`}
+                    >
+                      {formatPct(market.priceChange24h)}
+                    </span>
+                  )}
+                  <span className="inline-flex whitespace-nowrap rounded bg-[#6366F1]/20 px-2 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
+                    {market.spread.spreadBps} bps spread
+                  </span>
+                </div>
+              </div>
+
+              {/* TradingView Pro Candlestick Terminal */}
+              <div className="relative">
+                {marketLoading && (
+                  <div className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md bg-[#161926] px-2 py-1 text-[10px] font-bold text-[#A5B4FC]">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Syncing
+                  </div>
+                )}
+                <OhlcvChart
+                  poolAddress={selectedPool?.poolAddress ?? market.primaryPoolAddress}
+                  poolLabel={
+                    selectedPool
+                      ? `${selectedPool.dex} · ${selectedPool.pairName}`
+                      : "Primary Pool"
+                  }
+                  initialCandles={poolCandles}
+                  symbol={market.symbol}
+                />
+              </div>
+
+              {/* Bottom Tabbed Intelligence Deck (Venues / Arb Simulator / Live Order Flow) */}
+              <div className="space-y-2">
+                <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-[#0F111A] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("venues")}
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
+                      bottomTab === "venues"
+                        ? "bg-[#6366F1] text-white"
+                        : "text-[#8B93A7] hover:text-white"
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    Venues ({market.spread.totalPoolsFound})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("arb")}
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
+                      bottomTab === "arb"
+                        ? "bg-[#6366F1] text-white"
+                        : "text-[#8B93A7] hover:text-white"
+                    }`}
+                  >
+                    <Calculator className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    Arb Simulator
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("flow")}
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
+                      bottomTab === "flow"
+                        ? "bg-[#6366F1] text-white"
+                        : "text-[#8B93A7] hover:text-white"
+                    }`}
+                  >
+                    <Radio className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    Order Flow ({market.trades.length}
+                    {whaleCount > 0 ? ` · ${whaleCount}W` : ""})
+                  </button>
+                </div>
+
+                {bottomTab === "venues" && (
+                  <CrossDexSpreadMatrix
+                    pools={market.pools}
+                    spread={market.spread}
+                    selectedPoolAddress={selectedPool?.poolAddress ?? market.primaryPoolAddress}
+                    onSelectPool={handleSelectPoolFromMatrix}
+                  />
+                )}
+
+                {bottomTab === "arb" && <ArbitrageCalculator token={market} />}
+
+                {bottomTab === "flow" && <LiveTradeTape trades={market.trades} />}
+              </div>
+            </>
+          ) : null}
+        </div>
+
+        {/* RIGHT PANE (xl:col-span-3): Two-Way Execution Desk + Live Jupiter Slippage Curve */}
+        <aside
+          className={`min-w-0 space-y-3 xl:col-span-3 xl:block ${
+            mobilePane === "trade" ? "block" : "hidden"
+          }`}
+        >
+          {market ? (
+            <>
+              <TradeExecutionDesk token={market} />
+              <SlippageCurveCard points={market.slippageCurve} symbol={market.symbol} />
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="h-80 animate-pulse rounded-lg bg-[#0F111A]" />
+              <div className="h-56 animate-pulse rounded-lg bg-[#0F111A]" />
+            </div>
+          )}
+        </aside>
       </main>
 
       {/* Clean Minimal Footer with Required CoinGecko Attribution */}
-      <footer className="mt-auto py-5">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4">
+      <footer className="mt-auto py-4">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-3">
           <div className="flex items-center gap-2 text-xs font-bold text-[#8B93A7]">
             <DexaLogo size={16} />
             <span className="text-[#F8FAFC]">dexa</span>
-            <span>· Solana Cross-DEX Execution Terminal</span>
+            <span>· Solana Cross-DEX Arbitrage &amp; Execution Terminal</span>
           </div>
           <CoinGeckoBadge />
         </div>

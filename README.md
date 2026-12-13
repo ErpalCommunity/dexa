@@ -12,14 +12,14 @@ Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trad
 
 ## Screenshots
 
-### 1. Live Solana Market Radar (Trending & New Launches)
-![dexa Market Radar](docs/screenshots/radar.png)
+### 1. 3-Pane Cross-DEX Arbitrage & Execution Workspace
+![dexa 3-Pane Trading Workspace](docs/screenshots/radar.png)
 
-### 2. Execution Terminal — Multi-Timeframe OHLCV & Two-Way Swap Desk
-![dexa Execution Terminal](docs/screenshots/terminal.png)
+### 2. Fullscreen TradingView Pro Chart (`1m`–`ALL`, EMA20/50, Drawing Tools)
+![dexa Fullscreen TradingView Terminal](docs/screenshots/terminal.png)
 
-### 3. Cross-DEX Spread Matrix, Jupiter 4-Size Slippage Curve & Live Order Flow
-![dexa Cross-DEX Spread Matrix and Slippage Curve](docs/screenshots/spread-matrix.png)
+### 3. Cross-DEX Arbitrage Simulator & Live Jupiter 4-Size Slippage Curve
+![dexa Cross-DEX Arbitrage Simulator](docs/screenshots/spread-matrix.png)
 
 ### 4. Solana Wallet Connection (Privy — Phantom, Solflare, Backpack)
 ![dexa Solana Wallet Connect](docs/screenshots/wallet-connect.png)
@@ -28,9 +28,9 @@ Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trad
 
 ## Key Features
 
-- **Live Solana Market Radar:** Real-time feed of trending pools and newly launched Solana markets ranked with live 24h performance, pool liquidity, 24h volume, Vol/Liq turnover ratio, and buy/sell order-flow pressure.
-- **Cross-DEX Spread Matrix:** Aggregates every active Solana liquidity pool for any SPL token across Raydium, Raydium CLMM, Orca Whirlpool, Meteora DLMM, and PumpSwap — calculating live spread in basis points (`bps`) and highlighting the **Best Buy Venue** vs **Best Sell Venue**. Click any pool row to inspect that pool's OHLCV chart directly.
-- **Interactive TradingView Candlestick Chart (`15M / 1H / 4H / 1D / ALL`):** Powered by TradingView `lightweight-charts` with full available token history (up to 1,000 candles), volume histogram, live crosshair OHLCV readout, zoom/pan, and one-click `Fit All`.
+- **Live Cross-DEX Spread Scanner (`/api/scanner`):** Continuously scans active Solana DEX pools (Meteora, Orca, Raydium, Raydium CLMM, PumpSwap) across top Solana markets, ranking opportunities in real time by live spread (`bps`), Best Buy → Best Sell venue route, and estimated arbitrage edge per `$10K` notional, alongside `Hot` and `New` launch feeds.
+- **Interactive TradingView Pro Chart (`1m / 5m / 15m / 1h / 4h / 1D / 1W / ALL`):** Powered by TradingView `lightweight-charts` with multi-page lifetime history (`364+` daily candles / `1,000` intraday bars), Candles & Area modes, `EMA 20`, `EMA 50`, `VOL`, `LOG` scale, left drawing rail (Crosshair, Horizontal Support/Resistance Levels, Trendlines), one-click `Fit`, and true edge-to-edge **Fullscreen (`Expand`)**.
+- **Cross-DEX Arbitrage Simulator & Venue Matrix:** Compares every active pool for the selected token, highlights `BEST BUY` vs `BEST SELL` venues, lets traders click any pool to chart it, and simulates `$1K / $5K / $10K / $25K` Leg 1 → Leg 2 gross spread minus live round-trip Jupiter slippage & fees to show net capturable edge.
 - **Jupiter 4-Size Slippage Curve Simulator:** Fires parallel live Jupiter quotes across `0.5`, `2`, `10`, and `25 SOL` order sizes to map real execution depth, price impact %, route hops, and split-order guidance before placing a trade.
 - **Live DEX Order Flow & Whale Tape:** Streams recent onchain DEX prints with maker addresses, Solscan transaction links, and a dedicated `Whales (≥ $2.5K)` filter.
 - **Two-Way Execution Desk (`BUY` & `SELL`):** Connects Solana wallets via Privy (`Phantom`, `Solflare`, `Backpack`), reads live SOL & SPL token balances via server-proxied Solana RPC, supports custom slippage tolerances (`0.3% / 0.5% / 1.0%`), shows hop-by-hop Jupiter routes, and signs & broadcasts real Mainnet transactions.

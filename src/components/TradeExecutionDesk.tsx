@@ -187,19 +187,21 @@ export function TradeExecutionDesk({ token }: Props) {
   return (
     <section className="rounded-lg bg-[#0F111A] p-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Zap className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
-          <h2 className="text-sm font-bold tracking-tight text-[#F8FAFC]">Execution Desk</h2>
+        <div className="flex items-center gap-1.5">
+          <Zap className="h-4 w-4 shrink-0 text-[#818CF8]" strokeWidth={2.5} />
+          <h2 className="whitespace-nowrap text-xs font-bold tracking-tight text-[#F8FAFC]">
+            Execution Desk
+          </h2>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#07080D] p-1">
           <SlidersHorizontal className="ml-1 mr-0.5 h-3 w-3 text-[#8B93A7]" strokeWidth={2.5} />
           {SLIPPAGE_OPTIONS.map((opt) => (
             <button
               key={opt.bps}
               type="button"
               onClick={() => setSlippageBps(opt.bps)}
-              className={`h-6 rounded-md px-2 text-[11px] font-bold tabular-nums transition ${
+              className={`h-6 rounded-md px-1.5 text-[10px] font-bold tabular-nums transition ${
                 slippageBps === opt.bps
                   ? "bg-[#161926] text-[#F8FAFC]"
                   : "text-[#8B93A7] hover:text-[#F8FAFC]"

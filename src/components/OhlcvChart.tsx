@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AreaSeries,
   CandlestickSeries,
@@ -504,19 +505,11 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
   const totalDrawings = hLines.length + trendlines.length;
 
   const wrapperClass = expanded
-    ? "fixed inset-0 z-50 flex flex-col bg-[#07080D] p-3.5"
+    ? "fixed inset-0 z-[999] flex flex-col bg-[#07080D] p-3.5"
     : "rounded-lg bg-[#0F111A] p-3.5";
 
-  return (
-    <>
-      {expanded && (
-        <div
-          className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm"
-          onClick={() => setExpanded(false)}
-        />
-      )}
-
-      <section className={wrapperClass}>
+  const chartNode = (
+    <section className={wrapperClass}>
         {/* Top TradingView Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Left: Timeframe Bar (1m .. ALL) */}
@@ -728,7 +721,7 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
           {/* TradingView Chart Canvas + Floating OHLCV Legend */}
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-md bg-[#0A0C12]">
             {/* Floating TradingView Legend */}
-            <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex flex-col gap-0.5 tabular-nums">
+            <div className="pointer-events-none absolute left-2.5 right-20 top-2 z-10 flex flex-col gap-0.5 tabular-nums">
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="font-bold text-[#F8FAFC]">
                   {symbol} / USD · {tf.toUpperCase()}
@@ -818,6 +811,11 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
           </div>
         </div>
       </section>
-    </>
   );
+
+  if (expanded && typeof document !== "undefined") {
+    return createPortal(chartNode, document.body);
+  }
+
+  return chartNode;
 }

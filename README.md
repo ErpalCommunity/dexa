@@ -4,6 +4,7 @@
 
 Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trading & Financial Markets with CoinGecko Data** track.
 
+- **Live App:** https://dexa-orpin.vercel.app
 - **Repository:** https://github.com/ErpalCommunity/dexa
 - **Market Data:** Powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=dexa&utm_medium=referral)
 

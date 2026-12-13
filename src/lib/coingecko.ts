@@ -710,7 +710,7 @@ const CORE_SPREAD_MARKETS: Array<{
     address: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
     symbol: "KMNO",
     name: "Kamino",
-    imageUrl: "https://coin-images.coingecko.com/coins/images/35801/large/tPxySnRg_400x400.jpg?1709800253",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/35801/large/Kamino_200x200.png?1767944671",
   },
   {
     address: "So11111111111111111111111111111111111111112",

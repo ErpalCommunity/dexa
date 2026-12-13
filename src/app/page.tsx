@@ -1,5 +1,5 @@
-import { DexaTerminal } from "@/components/DexaTerminal";
+import { DexaLanding } from "@/components/DexaLanding";
 
 export default function HomePage() {
-  return <DexaTerminal />;
+  return <DexaLanding />;
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -75,6 +77,9 @@ function TokenAvatar({
 }
 
 export function DexaTerminal() {
+  const searchParams = useSearchParams();
+  const requestedMint = searchParams.get("mint")?.trim() || null;
+
   const [scannerTab, setScannerTab] = useState<"spreads" | "trending" | "new">("spreads");
   const [bottomTab, setBottomTab] = useState<"venues" | "arb" | "flow">("venues");
   const [mobilePane, setMobilePane] = useState<"chart" | "scanner" | "trade">("chart");
@@ -149,20 +154,24 @@ export function DexaTerminal() {
             setSolUsd(data.solUsd);
           }
           if (autoOpenTopSpread) {
-            const topSpl =
-              list.find((item) => item.symbol !== "SOL") ?? list[0];
-            openMarket(topSpl?.address ?? DEFAULT_MINT);
+            if (requestedMint) {
+              openMarket(requestedMint);
+            } else {
+              const topSpl =
+                list.find((item) => item.symbol !== "SOL") ?? list[0];
+              openMarket(topSpl?.address ?? DEFAULT_MINT);
+            }
           }
         } else if (autoOpenTopSpread) {
-          openMarket(DEFAULT_MINT);
+          openMarket(requestedMint ?? DEFAULT_MINT);
         }
       } catch {
-        if (autoOpenTopSpread) openMarket(DEFAULT_MINT);
+        if (autoOpenTopSpread) openMarket(requestedMint ?? DEFAULT_MINT);
       } finally {
         setScannerLoading(false);
       }
     },
-    [openMarket]
+    [openMarket, requestedMint]
   );
 
   useEffect(() => {
@@ -260,15 +269,14 @@ export function DexaTerminal() {
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3">
           {/* Left: Brand + Inline Command Search */}
           <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => loadScanner(false)}
+            <Link
+              href="/"
               className="inline-flex shrink-0 items-center gap-2 text-left transition hover:opacity-90"
-              title="Refresh live spread scanner"
+              title="Back to dexa overview"
             >
               <DexaLogo size={22} />
               <span className="text-sm font-bold tracking-tight text-[#F8FAFC]">dexa</span>
-            </button>
+            </Link>
 
             <div ref={searchRef} className="relative w-44 sm:w-64 lg:w-72">
               <form onSubmit={handleSearchSubmit} className="relative flex items-center">

@@ -18,6 +18,7 @@ import {
   createChart,
 } from "lightweight-charts";
 import {
+  AlignJustify,
   CandlestickChart,
   Crosshair,
   Expand,
@@ -25,9 +26,13 @@ import {
   Loader2,
   Minimize2,
   Minus,
+  RotateCcw,
+  Ruler,
   Scan,
   Slash,
   Trash2,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 import { OhlcvCandle, TimeframeKey } from "@/lib/types";
 import { formatPrice, formatUsd } from "@/lib/format";
@@ -44,12 +49,37 @@ const TIMEFRAMES: Array<{ key: TimeframeKey; label: string }> = [
 ];
 
 type ChartStyle = "candles" | "area";
-type DrawTool = "crosshair" | "hline" | "trendline";
+type DrawTool =
+  | "crosshair"
+  | "trendline"
+  | "hline"
+  | "fib"
+  | "measure"
+  | "long"
+  | "short";
 
-interface TrendPoint {
+interface ChartPoint {
   time: UTCTimestamp;
   value: number;
 }
+
+type DrawingItem =
+  | { id: number; type: "hline"; price: number }
+  | { id: number; type: "trendline"; a: ChartPoint; b: ChartPoint }
+  | { id: number; type: "fib"; high: number; low: number }
+  | { id: number; type: "measure"; a: ChartPoint; b: ChartPoint }
+  | { id: number; type: "long"; entry: number; tp: number; sl: number }
+  | { id: number; type: "short"; entry: number; tp: number; sl: number };
+
+const FIB_LEVELS: Array<{ ratio: number; label: string; color: string }> = [
+  { ratio: 0, label: "0%", color: "#8B93A7" },
+  { ratio: 0.236, label: "23.6%", color: "#38BDF8" },
+  { ratio: 0.382, label: "38.2%", color: "#818CF8" },
+  { ratio: 0.5, label: "50%", color: "#A5B4FC" },
+  { ratio: 0.618, label: "61.8%", color: "#F59E0B" },
+  { ratio: 0.786, label: "78.6%", color: "#FB7185" },
+  { ratio: 1, label: "100%", color: "#8B93A7" },
+];
 
 interface Props {
   poolAddress: string | null;
@@ -120,39 +150,37 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
   const [logScale, setLogScale] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  // Drawing tools state
+  // Full TradingView drawing suite
   const [tool, setTool] = useState<DrawTool>("crosshair");
-  const [hLines, setHLines] = useState<number[]>([]);
-  const [trendlines, setTrendlines] = useState<Array<[TrendPoint, TrendPoint]>>([]);
-  const [pendingTrendStart, setPendingTrendStart] = useState<TrendPoint | null>(null);
+  const [drawings, setDrawings] = useState<DrawingItem[]>([]);
+  const [pendingPoint, setPendingPoint] = useState<ChartPoint | null>(null);
+  const nextIdRef = useRef(1);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<"Candlestick"> | ISeriesApi<"Area"> | null>(null);
   const priceLineHandlesRef = useRef<IPriceLine[]>([]);
-  const trendSeriesHandlesRef = useRef<Array<ISeriesApi<"Line">>>([]);
+  const extraSeriesHandlesRef = useRef<Array<ISeriesApi<"Line">>>([]);
 
-  // Keep latest tool/pending refs inside chart click listener without recreating chart
   const toolRef = useRef<DrawTool>(tool);
-  const pendingTrendRef = useRef<TrendPoint | null>(pendingTrendStart);
+  const pendingRef = useRef<ChartPoint | null>(pendingPoint);
   toolRef.current = tool;
-  pendingTrendRef.current = pendingTrendStart;
+  pendingRef.current = pendingPoint;
 
   useEffect(() => {
     setCandles(initialCandles);
     setTf("all");
     setHovered(null);
-    setHLines([]);
-    setTrendlines([]);
-    setPendingTrendStart(null);
+    setDrawings([]);
+    setPendingPoint(null);
   }, [poolAddress, initialCandles]);
 
-  // Escape exits fullscreen mode or cancels drawing tool
+  // Escape exits drawing tool or fullscreen mode cleanly
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        if (pendingTrendRef.current) {
-          setPendingTrendStart(null);
+        if (pendingRef.current) {
+          setPendingPoint(null);
         } else if (toolRef.current !== "crosshair") {
           setTool("crosshair");
         } else if (expanded) {
@@ -164,7 +192,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [expanded]);
 
-  // Lock body scroll when fullscreen expanded
   useEffect(() => {
     if (!expanded) return;
     const prev = document.body.style.overflow;
@@ -225,6 +252,19 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
     return { pctDelta, isUp: pctDelta >= 0, spanLabel, count: candles.length };
   }, [candles]);
 
+  // Latest active Measure Ruler summary badge (if any measure exists)
+  const latestMeasure = useMemo(() => {
+    for (let i = drawings.length - 1; i >= 0; i--) {
+      const d = drawings[i];
+      if (d.type === "measure") {
+        const pct = d.a.value > 0 ? ((d.b.value - d.a.value) / d.a.value) * 100 : 0;
+        const delta = d.b.value - d.a.value;
+        return { pct, delta, from: d.a.value, to: d.b.value };
+      }
+    }
+    return null;
+  }, [drawings]);
+
   // Build & manage TradingView Lightweight Chart instance
   useEffect(() => {
     const el = containerRef.current;
@@ -238,7 +278,7 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
 
     const chart = createChart(el, {
       width: el.clientWidth,
-      height: el.clientHeight || (expanded ? 620 : 380),
+      height: el.clientHeight || (expanded ? 620 : 390),
       layout: {
         background: { type: ColorType.Solid, color: "#0A0C12" },
         textColor: "#8B93A7",
@@ -300,7 +340,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
     const candleByTs = new Map<number, OhlcvCandle>();
     for (const c of candles) candleByTs.set(c.timestamp, c);
 
-    // Main Price Series (Candles or Area)
     if (chartStyle === "candles") {
       const s = chart.addSeries(CandlestickSeries, {
         upColor: "#22C55E",
@@ -340,7 +379,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       mainSeriesRef.current = s;
     }
 
-    // Volume Histogram
     if (showVolume) {
       const volSeries = chart.addSeries(HistogramSeries, {
         priceFormat: { type: "volume" },
@@ -358,7 +396,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       );
     }
 
-    // EMA 20 Overlay
     if (showEma20 && ema20Data.length > 0) {
       const ema20Series = chart.addSeries(LineSeries, {
         color: "#818CF8",
@@ -370,7 +407,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       ema20Series.setData(ema20Data);
     }
 
-    // EMA 50 Overlay
     if (showEma50 && ema50Data.length > 0) {
       const ema50Series = chart.addSeries(LineSeries, {
         color: "#F59E0B",
@@ -382,9 +418,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       ema50Series.setData(ema50Data);
     }
 
-    // Smart initial viewport:
-    // - ALL / 1W / 1D fit the entire loaded lifetime from edge to edge
-    // - Intraday (1m/5m/15m/1h/4h) show crisp, readable candles (last ~120 bars) with full left scroll
     if (tf === "all" || tf === "1w" || tf === "1d" || candles.length <= 130) {
       chart.timeScale().fitContent();
     } else {
@@ -394,7 +427,6 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       });
     }
 
-    // Live Crosshair OHLCV Readout
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || typeof param.time !== "number") {
         setHovered(null);
@@ -403,32 +435,81 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       setHovered(candleByTs.get(param.time) ?? null);
     });
 
-    // Interactive Drawing Tools Click Handler
     chart.subscribeClick((param) => {
       const activeTool = toolRef.current;
       if (activeTool === "crosshair" || !param.point || !mainSeriesRef.current) return;
       const price = mainSeriesRef.current.coordinateToPrice(param.point.y);
       if (price === null || !Number.isFinite(price)) return;
+      const numPrice = Number(price);
 
       if (activeTool === "hline") {
-        setHLines((prev) => [...prev, Number(price)]);
+        setDrawings((prev) => [...prev, { id: nextIdRef.current++, type: "hline", price: numPrice }]);
         setTool("crosshair");
+        return;
+      }
+
+      if (activeTool === "long") {
+        setDrawings((prev) => [
+          ...prev,
+          {
+            id: nextIdRef.current++,
+            type: "long",
+            entry: numPrice,
+            tp: numPrice * 1.06,
+            sl: numPrice * 0.97,
+          },
+        ]);
+        setTool("crosshair");
+        return;
+      }
+
+      if (activeTool === "short") {
+        setDrawings((prev) => [
+          ...prev,
+          {
+            id: nextIdRef.current++,
+            type: "short",
+            entry: numPrice,
+            tp: numPrice * 0.94,
+            sl: numPrice * 1.03,
+          },
+        ]);
+        setTool("crosshair");
+        return;
+      }
+
+      // 2-click tools: trendline, fib, measure
+      const fallbackTs = candles[candles.length - 1]?.timestamp as UTCTimestamp;
+      const clickTime =
+        typeof param.time === "number" ? (param.time as UTCTimestamp) : fallbackTs;
+      const pt: ChartPoint = { time: clickTime, value: numPrice };
+
+      if (!pendingRef.current) {
+        setPendingPoint(pt);
+        return;
+      }
+
+      const start = pendingRef.current;
+      if (activeTool === "fib") {
+        const high = Math.max(start.value, pt.value);
+        const low = Math.min(start.value, pt.value);
+        if (high > low) {
+          setDrawings((prev) => [...prev, { id: nextIdRef.current++, type: "fib", high, low }]);
+        }
       } else if (activeTool === "trendline") {
-        if (!param.time || typeof param.time !== "number") return;
-        const pt: TrendPoint = { time: param.time as UTCTimestamp, value: Number(price) };
-        if (!pendingTrendRef.current) {
-          setPendingTrendStart(pt);
-        } else {
-          const start = pendingTrendRef.current;
-          if (start.time !== pt.time) {
-            const ordered: [TrendPoint, TrendPoint] =
-              start.time < pt.time ? [start, pt] : [pt, start];
-            setTrendlines((prev) => [...prev, ordered]);
-          }
-          setPendingTrendStart(null);
-          setTool("crosshair");
+        if (start.time !== pt.time) {
+          const [a, b] = start.time < pt.time ? [start, pt] : [pt, start];
+          setDrawings((prev) => [...prev, { id: nextIdRef.current++, type: "trendline", a, b }]);
+        }
+      } else if (activeTool === "measure") {
+        if (start.time !== pt.time) {
+          const [a, b] = start.time < pt.time ? [start, pt] : [pt, start];
+          setDrawings((prev) => [...prev, { id: nextIdRef.current++, type: "measure", a, b }]);
         }
       }
+
+      setPendingPoint(null);
+      setTool("crosshair");
     });
 
     const resizeObserver = new ResizeObserver((entries) => {
@@ -445,64 +526,137 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
     return () => {
       resizeObserver.disconnect();
       priceLineHandlesRef.current = [];
-      trendSeriesHandlesRef.current = [];
+      extraSeriesHandlesRef.current = [];
       mainSeriesRef.current = null;
       chart.remove();
       chartRef.current = null;
     };
   }, [candles, tf, chartStyle, showEma20, showEma50, showVolume, logScale, expanded, ema20Data, ema50Data]);
 
-  // Sync user-drawn Horizontal Price Lines & Trendlines onto active chart
+  // Sync all TradingView drawings (H-Lines, Trendlines, Fib Retracements, Measure Rulers, Long/Short R:R)
   useEffect(() => {
     const series = mainSeriesRef.current;
     const chart = chartRef.current;
     if (!series || !chart) return;
 
-    // Clear old horizontal lines
-    for (const handle of priceLineHandlesRef.current) {
+    for (const h of priceLineHandlesRef.current) {
       try {
-        series.removePriceLine(handle);
+        series.removePriceLine(h);
       } catch {
         // ignore
       }
     }
-    priceLineHandlesRef.current = hLines.map((price) =>
-      series.createPriceLine({
-        price,
-        color: "#A5B4FC",
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: "Level",
-      })
-    );
+    priceLineHandlesRef.current = [];
 
-    // Clear old trendline series
-    for (const ts of trendSeriesHandlesRef.current) {
+    for (const s of extraSeriesHandlesRef.current) {
       try {
-        chart.removeSeries(ts);
+        chart.removeSeries(s);
       } catch {
         // ignore
       }
     }
-    trendSeriesHandlesRef.current = trendlines.map(([a, b]) => {
-      const line = chart.addSeries(LineSeries, {
-        color: "#38BDF8",
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-      });
-      line.setData([a, b]);
-      return line;
-    });
-  }, [hLines, trendlines, candles, chartStyle, expanded, showEma20, showEma50, showVolume, logScale]);
+    extraSeriesHandlesRef.current = [];
+
+    for (const d of drawings) {
+      if (d.type === "hline") {
+        priceLineHandlesRef.current.push(
+          series.createPriceLine({
+            price: d.price,
+            color: "#A5B4FC",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: "Level",
+          })
+        );
+      } else if (d.type === "trendline") {
+        const line = chart.addSeries(LineSeries, {
+          color: "#38BDF8",
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        line.setData([d.a, d.b]);
+        extraSeriesHandlesRef.current.push(line);
+      } else if (d.type === "measure") {
+        const isUp = d.b.value >= d.a.value;
+        const line = chart.addSeries(LineSeries, {
+          color: isUp ? "#22C55E" : "#F43F5E",
+          lineWidth: 2,
+          lineStyle: LineStyle.Dashed,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        line.setData([d.a, d.b]);
+        extraSeriesHandlesRef.current.push(line);
+      } else if (d.type === "fib") {
+        const diff = d.high - d.low;
+        for (const lvl of FIB_LEVELS) {
+          const p = d.high - diff * lvl.ratio;
+          priceLineHandlesRef.current.push(
+            series.createPriceLine({
+              price: p,
+              color: lvl.color,
+              lineWidth: 1,
+              lineStyle: lvl.ratio === 0 || lvl.ratio === 1 ? LineStyle.Solid : LineStyle.Dotted,
+              axisLabelVisible: true,
+              title: `Fib ${lvl.label}`,
+            })
+          );
+        }
+      } else if (d.type === "long" || d.type === "short") {
+        priceLineHandlesRef.current.push(
+          series.createPriceLine({
+            price: d.tp,
+            color: "#22C55E",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: `${d.type === "long" ? "LONG" : "SHORT"} TP (2R)`,
+          }),
+          series.createPriceLine({
+            price: d.entry,
+            color: "#818CF8",
+            lineWidth: 2,
+            lineStyle: LineStyle.Solid,
+            axisLabelVisible: true,
+            title: "Entry",
+          }),
+          series.createPriceLine({
+            price: d.sl,
+            color: "#F43F5E",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: "SL (-1R)",
+          })
+        );
+      }
+    }
+  }, [drawings, candles, chartStyle, expanded, showEma20, showEma50, showVolume, logScale]);
 
   const activeCandle =
     hovered ?? (candles.length > 0 ? candles[candles.length - 1] : null);
   const activeEma20 = activeCandle ? ema20Map.get(activeCandle.timestamp) ?? null : null;
   const activeEma50 = activeCandle ? ema50Map.get(activeCandle.timestamp) ?? null : null;
-  const totalDrawings = hLines.length + trendlines.length;
+
+  const toolHint: Record<DrawTool, string> = {
+    crosshair: "",
+    trendline: pendingPoint
+      ? "Trendline: click second point (Esc to cancel)"
+      : "Trendline: click first point on chart",
+    hline: "Horizontal Level: click anywhere to place support/resistance",
+    fib: pendingPoint
+      ? "Fib Retracement: click second swing point (Esc to cancel)"
+      : "Fib Retracement: click swing high or low first",
+    measure: pendingPoint
+      ? "Measure Ruler: click second candle to measure % move"
+      : "Measure Ruler: click starting candle",
+    long: "Long 2:1 R:R Setup: click entry price on chart",
+    short: "Short 2:1 R:R Setup: click entry price on chart",
+  };
 
   const wrapperClass = expanded
     ? "fixed inset-0 z-[999] flex flex-col bg-[#07080D] p-3.5"
@@ -510,307 +664,299 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
 
   const chartNode = (
     <section className={wrapperClass}>
-        {/* Top TradingView Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Timeframe Bar (1m .. ALL) */}
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#07080D] p-1">
-            {TIMEFRAMES.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => handleSelectTf(item.key)}
-                className={`h-6 rounded-md px-2 text-[11px] font-bold transition ${
-                  tf === item.key
-                    ? "bg-[#6366F1] text-white"
-                    : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Right: Chart Type + Indicators + Log + Fit + Fullscreen */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Candles / Area toggle */}
-            <div className="flex items-center gap-0.5 rounded-lg bg-[#07080D] p-1">
-              <button
-                type="button"
-                onClick={() => setChartStyle("candles")}
-                className={`inline-flex h-6 w-7 items-center justify-center rounded-md transition ${
-                  chartStyle === "candles"
-                    ? "bg-[#1D2133] text-[#F8FAFC]"
-                    : "text-[#8B93A7] hover:text-white"
-                }`}
-                title="Candlesticks"
-              >
-                <CandlestickChart className="h-3.5 w-3.5" strokeWidth={2.5} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartStyle("area")}
-                className={`inline-flex h-6 w-7 items-center justify-center rounded-md transition ${
-                  chartStyle === "area"
-                    ? "bg-[#1D2133] text-[#F8FAFC]"
-                    : "text-[#8B93A7] hover:text-white"
-                }`}
-                title="Area / Line"
-              >
-                <LineChart className="h-3.5 w-3.5" strokeWidth={2.5} />
-              </button>
-            </div>
-
-            {/* Indicators */}
-            <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
-              <button
-                type="button"
-                onClick={() => setShowEma20((v) => !v)}
-                className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
-                  showEma20
-                    ? "bg-[#6366F1]/25 text-[#A5B4FC]"
-                    : "text-[#8B93A7] hover:text-white"
-                }`}
-              >
-                EMA20
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowEma50((v) => !v)}
-                className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
-                  showEma50
-                    ? "bg-[#F59E0B]/20 text-[#FBBF24]"
-                    : "text-[#8B93A7] hover:text-white"
-                }`}
-              >
-                EMA50
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowVolume((v) => !v)}
-                className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
-                  showVolume
-                    ? "bg-[#1D2133] text-[#F8FAFC]"
-                    : "text-[#8B93A7] hover:text-white"
-                }`}
-              >
-                VOL
-              </button>
-              <button
-                type="button"
-                onClick={() => setLogScale((v) => !v)}
-                className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
-                  logScale
-                    ? "bg-[#1D2133] text-[#F8FAFC]"
-                    : "text-[#8B93A7] hover:text-white"
-                }`}
-                title="Toggle logarithmic price scale"
-              >
-                LOG
-              </button>
-            </div>
-
-            {/* Fit All History */}
+      {/* Top TradingView Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#07080D] p-1">
+          {TIMEFRAMES.map((item) => (
             <button
+              key={item.key}
               type="button"
-              onClick={() => chartRef.current?.timeScale().fitContent()}
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#161926] px-2.5 text-[11px] font-bold text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
-              title="Fit all loaded candles into view"
-            >
-              <Scan className="h-3.5 w-3.5" strokeWidth={2.5} />
-              <span className="hidden sm:inline">Fit</span>
-            </button>
-
-            {/* Fullscreen Expand / Collapse */}
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition ${
-                expanded
-                  ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
-                  : "bg-[#161926] text-[#CBD5E1] hover:bg-[#1D2133] hover:text-white"
+              onClick={() => handleSelectTf(item.key)}
+              className={`h-6 rounded-md px-2 text-[11px] font-bold transition ${
+                tf === item.key
+                  ? "bg-[#6366F1] text-white"
+                  : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
               }`}
-              title={expanded ? "Exit fullscreen (Esc)" : "Expand chart fullscreen"}
             >
-              {expanded ? (
-                <>
-                  <Minimize2 className="h-3.5 w-3.5" strokeWidth={2.5} />
-                  <span>Close</span>
-                </>
-              ) : (
-                <>
-                  <Expand className="h-3.5 w-3.5" strokeWidth={2.5} />
-                  <span className="hidden sm:inline">Expand</span>
-                </>
-              )}
+              {item.label}
             </button>
-          </div>
+          ))}
         </div>
 
-        {/* Main Workspace: Left Drawing Toolbar + TradingView Canvas */}
-        <div
-          className={`mt-2.5 flex gap-2 ${
-            expanded ? "min-h-0 flex-1" : "h-[390px]"
-          }`}
-        >
-          {/* TradingView-style Left Drawing Rail */}
-          <div className="flex w-9 shrink-0 flex-col items-center gap-1.5 rounded-md bg-[#0A0C12] py-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-0.5 rounded-lg bg-[#07080D] p-1">
             <button
               type="button"
-              onClick={() => {
-                setTool("crosshair");
-                setPendingTrendStart(null);
-              }}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
-                tool === "crosshair"
-                  ? "bg-[#6366F1] text-white"
-                  : "text-[#8B93A7] hover:bg-[#161926] hover:text-white"
+              onClick={() => setChartStyle("candles")}
+              className={`inline-flex h-6 w-7 items-center justify-center rounded-md transition ${
+                chartStyle === "candles"
+                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:text-white"
               }`}
-              title="Crosshair cursor"
+              title="Candlesticks"
             >
-              <Crosshair className="h-3.5 w-3.5" strokeWidth={2.5} />
+              <CandlestickChart className="h-3.5 w-3.5" strokeWidth={2.5} />
             </button>
-
             <button
               type="button"
-              onClick={() => {
-                setTool("hline");
-                setPendingTrendStart(null);
-              }}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
-                tool === "hline"
-                  ? "bg-[#6366F1] text-white"
-                  : "text-[#8B93A7] hover:bg-[#161926] hover:text-white"
+              onClick={() => setChartStyle("area")}
+              className={`inline-flex h-6 w-7 items-center justify-center rounded-md transition ${
+                chartStyle === "area"
+                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:text-white"
               }`}
-              title="Horizontal support / resistance line (click chart)"
+              title="Area / Line"
             >
-              <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
+              <LineChart className="h-3.5 w-3.5" strokeWidth={2.5} />
             </button>
+          </div>
 
+          <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
             <button
               type="button"
-              onClick={() => {
-                setTool("trendline");
-                setPendingTrendStart(null);
-              }}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
-                tool === "trendline"
-                  ? "bg-[#6366F1] text-white"
-                  : "text-[#8B93A7] hover:bg-[#161926] hover:text-white"
+              onClick={() => setShowEma20((v) => !v)}
+              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+                showEma20
+                  ? "bg-[#6366F1]/25 text-[#A5B4FC]"
+                  : "text-[#8B93A7] hover:text-white"
               }`}
-              title="Trendline (click start and end points)"
             >
-              <Slash className="h-3.5 w-3.5" strokeWidth={2.5} />
+              EMA20
             </button>
+            <button
+              type="button"
+              onClick={() => setShowEma50((v) => !v)}
+              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+                showEma50
+                  ? "bg-[#F59E0B]/20 text-[#FBBF24]"
+                  : "text-[#8B93A7] hover:text-white"
+              }`}
+            >
+              EMA50
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowVolume((v) => !v)}
+              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+                showVolume
+                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:text-white"
+              }`}
+            >
+              VOL
+            </button>
+            <button
+              type="button"
+              onClick={() => setLogScale((v) => !v)}
+              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+                logScale
+                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:text-white"
+              }`}
+              title="Toggle logarithmic price scale"
+            >
+              LOG
+            </button>
+          </div>
 
-            {totalDrawings > 0 && (
+          <button
+            type="button"
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#161926] px-2.5 text-[11px] font-bold text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+            title="Fit all loaded candles into view"
+          >
+            <Scan className="h-3.5 w-3.5" strokeWidth={2.5} />
+            <span className="hidden sm:inline">Fit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition ${
+              expanded
+                ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
+                : "bg-[#161926] text-[#CBD5E1] hover:bg-[#1D2133] hover:text-white"
+            }`}
+            title={expanded ? "Exit fullscreen (Esc)" : "Expand chart fullscreen"}
+          >
+            {expanded ? (
+              <>
+                <Minimize2 className="h-3.5 w-3.5" strokeWidth={2.5} />
+                <span>Close</span>
+              </>
+            ) : (
+              <>
+                <Expand className="h-3.5 w-3.5" strokeWidth={2.5} />
+                <span className="hidden sm:inline">Expand</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Workspace: Full 8-Tool Left Drawing Rail + TradingView Canvas */}
+      <div className={`mt-2.5 flex gap-2 ${expanded ? "min-h-0 flex-1" : "h-[400px]"}`}>
+        {/* TradingView Left Drawing Toolbar (8 Real Interactive Tools) */}
+        <div className="flex w-9 shrink-0 flex-col items-center gap-1 rounded-md bg-[#0A0C12] py-2">
+          {(
+            [
+              { id: "crosshair", icon: Crosshair, title: "Crosshair cursor" },
+              { id: "trendline", icon: Slash, title: "Trendline (2 clicks)" },
+              { id: "hline", icon: Minus, title: "Horizontal Support / Resistance (1 click)" },
+              { id: "fib", icon: AlignJustify, title: "Fibonacci Retracement 0–100% (2 clicks)" },
+              { id: "measure", icon: Ruler, title: "Price Move Ruler / Measure (2 clicks)" },
+              { id: "long", icon: TrendingUp, title: "Long Position 2:1 R:R Setup (1 click)" },
+              { id: "short", icon: TrendingDown, title: "Short Position 2:1 R:R Setup (1 click)" },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tool === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTool(item.id);
+                  setPendingPoint(null);
+                }}
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
+                  active
+                    ? "bg-[#6366F1] text-white"
+                    : "text-[#8B93A7] hover:bg-[#161926] hover:text-white"
+                }`}
+                title={item.title}
+              >
+                <Icon className="h-3.5 w-3.5" strokeWidth={2.5} />
+              </button>
+            );
+          })}
+
+          {drawings.length > 0 && (
+            <div className="mt-auto flex flex-col items-center gap-1 pt-1">
+              <button
+                type="button"
+                onClick={() => setDrawings((prev) => prev.slice(0, -1))}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#CBD5E1] transition hover:bg-[#161926] hover:text-white"
+                title="Undo last drawing"
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.5} />
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  setHLines([]);
-                  setTrendlines([]);
-                  setPendingTrendStart(null);
+                  setDrawings([]);
+                  setPendingPoint(null);
                 }}
-                className="mt-auto inline-flex h-7 w-7 items-center justify-center rounded-md text-[#F43F5E] transition hover:bg-[#F43F5E]/15"
-                title={`Clear ${totalDrawings} drawing(s)`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#F43F5E] transition hover:bg-[#F43F5E]/15"
+                title={`Clear all ${drawings.length} drawing(s)`}
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={2.5} />
               </button>
-            )}
-          </div>
+            </div>
+          )}
+        </div>
 
-          {/* TradingView Chart Canvas + Floating OHLCV Legend */}
-          <div className="relative min-w-0 flex-1 overflow-hidden rounded-md bg-[#0A0C12]">
-            {/* Floating TradingView Legend */}
-            <div className="pointer-events-none absolute left-2.5 right-20 top-2 z-10 flex flex-col gap-0.5 tabular-nums">
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="font-bold text-[#F8FAFC]">
-                  {symbol} / USD · {tf.toUpperCase()}
-                </span>
-                <span className="font-bold text-[#8B93A7]">{poolLabel}</span>
-                {rangeStats && (
-                  <>
-                    <span className="rounded bg-[#161926]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
-                      {rangeStats.count} bars · {rangeStats.spanLabel}
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                        rangeStats.isUp
-                          ? "bg-[#22C55E]/15 text-[#22C55E]"
-                          : "bg-[#F43F5E]/15 text-[#F43F5E]"
-                      }`}
-                    >
-                      {rangeStats.pctDelta >= 0 ? "+" : ""}
-                      {rangeStats.pctDelta.toFixed(2)}%
-                    </span>
-                  </>
-                )}
-              </div>
-
-              {activeCandle && (
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
-                  <span className="font-medium text-[#8B93A7]">
-                    {formatCandleTime(activeCandle.timestamp, tf)}
+        {/* TradingView Canvas + Floating Legend */}
+        <div className="relative min-w-0 flex-1 overflow-hidden rounded-md bg-[#0A0C12]">
+          <div className="pointer-events-none absolute left-2.5 right-20 top-2 z-10 flex flex-col gap-0.5 tabular-nums">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-bold text-[#F8FAFC]">
+                {symbol} / USD · {tf.toUpperCase()}
+              </span>
+              <span className="font-bold text-[#8B93A7]">{poolLabel}</span>
+              {rangeStats && (
+                <>
+                  <span className="rounded bg-[#161926]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
+                    {rangeStats.count} bars · {rangeStats.spanLabel}
                   </span>
-                  <span className="text-[#8B93A7]">
-                    O <strong className="text-[#F8FAFC]">{formatPrice(activeCandle.open)}</strong>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      rangeStats.isUp
+                        ? "bg-[#22C55E]/15 text-[#22C55E]"
+                        : "bg-[#F43F5E]/15 text-[#F43F5E]"
+                    }`}
+                  >
+                    {rangeStats.pctDelta >= 0 ? "+" : ""}
+                    {rangeStats.pctDelta.toFixed(2)}%
                   </span>
-                  <span className="text-[#8B93A7]">
-                    H <strong className="text-[#22C55E]">{formatPrice(activeCandle.high)}</strong>
-                  </span>
-                  <span className="text-[#8B93A7]">
-                    L <strong className="text-[#F43F5E]">{formatPrice(activeCandle.low)}</strong>
-                  </span>
-                  <span className="text-[#8B93A7]">
-                    C <strong className="text-[#F8FAFC]">{formatPrice(activeCandle.close)}</strong>
-                  </span>
-                  <span className="text-[#8B93A7]">
-                    Vol <strong className="text-[#818CF8]">{formatUsd(activeCandle.volume)}</strong>
-                  </span>
-                  {showEma20 && activeEma20 !== null && (
-                    <span className="text-[#818CF8]">
-                      EMA20 <strong>{formatPrice(activeEma20)}</strong>
-                    </span>
-                  )}
-                  {showEma50 && activeEma50 !== null && (
-                    <span className="text-[#FBBF24]">
-                      EMA50 <strong>{formatPrice(activeEma50)}</strong>
-                    </span>
-                  )}
-                </div>
+                </>
               )}
-
-              {tool !== "crosshair" && (
-                <span className="mt-0.5 inline-flex w-fit rounded bg-[#6366F1]/25 px-2 py-0.5 text-[10px] font-bold text-[#C7D2FE]">
-                  {tool === "hline"
-                    ? "Click anywhere on the chart to place a horizontal level (Esc to cancel)"
-                    : pendingTrendStart
-                    ? "Click second point to finish trendline (Esc to cancel)"
-                    : "Click first point to start trendline (Esc to cancel)"}
+              {latestMeasure && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    latestMeasure.pct >= 0
+                      ? "bg-[#22C55E]/20 text-[#22C55E]"
+                      : "bg-[#F43F5E]/20 text-[#F43F5E]"
+                  }`}
+                >
+                  Ruler: {latestMeasure.pct >= 0 ? "+" : ""}
+                  {latestMeasure.pct.toFixed(2)}% ({formatPrice(latestMeasure.from)} →{" "}
+                  {formatPrice(latestMeasure.to)})
                 </span>
               )}
             </div>
 
-            {loading && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A0C12]/70 backdrop-blur-[1px]">
-                <Loader2 className="h-5 w-5 animate-spin text-[#818CF8]" strokeWidth={2.5} />
+            {activeCandle && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
+                <span className="font-medium text-[#8B93A7]">
+                  {formatCandleTime(activeCandle.timestamp, tf)}
+                </span>
+                <span className="text-[#8B93A7]">
+                  O <strong className="text-[#F8FAFC]">{formatPrice(activeCandle.open)}</strong>
+                </span>
+                <span className="text-[#8B93A7]">
+                  H <strong className="text-[#22C55E]">{formatPrice(activeCandle.high)}</strong>
+                </span>
+                <span className="text-[#8B93A7]">
+                  L <strong className="text-[#F43F5E]">{formatPrice(activeCandle.low)}</strong>
+                </span>
+                <span className="text-[#8B93A7]">
+                  C <strong className="text-[#F8FAFC]">{formatPrice(activeCandle.close)}</strong>
+                </span>
+                <span className="text-[#8B93A7]">
+                  Vol <strong className="text-[#818CF8]">{formatUsd(activeCandle.volume)}</strong>
+                </span>
+                {showEma20 && activeEma20 !== null && (
+                  <span className="text-[#818CF8]">
+                    EMA20 <strong>{formatPrice(activeEma20)}</strong>
+                  </span>
+                )}
+                {showEma50 && activeEma50 !== null && (
+                  <span className="text-[#FBBF24]">
+                    EMA50 <strong>{formatPrice(activeEma50)}</strong>
+                  </span>
+                )}
               </div>
             )}
 
-            {candles.length > 0 ? (
-              <div
-                ref={containerRef}
-                className={`h-full w-full ${
-                  tool === "crosshair" ? "cursor-crosshair" : "cursor-cell"
-                }`}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs font-bold text-[#8B93A7]">
-                OHLCV candles are warming up for this pool.
-              </div>
+            {tool !== "crosshair" && (
+              <span className="mt-0.5 inline-flex w-fit rounded bg-[#6366F1]/25 px-2 py-0.5 text-[10px] font-bold text-[#C7D2FE]">
+                {toolHint[tool]}
+              </span>
             )}
           </div>
+
+          {loading && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A0C12]/70 backdrop-blur-[1px]">
+              <Loader2 className="h-5 w-5 animate-spin text-[#818CF8]" strokeWidth={2.5} />
+            </div>
+          )}
+
+          {candles.length > 0 ? (
+            <div
+              ref={containerRef}
+              className={`h-full w-full ${
+                tool === "crosshair" ? "cursor-crosshair" : "cursor-cell"
+              }`}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-xs font-bold text-[#8B93A7]">
+              OHLCV candles are warming up for this pool.
+            </div>
+          )}
         </div>
-      </section>
+      </div>
+    </section>
   );
 
   if (expanded && typeof document !== "undefined") {

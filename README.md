@@ -12,17 +12,17 @@ Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trad
 
 ## Screenshots
 
-### 1. 3-Pane Cross-DEX Arbitrage & Execution Workspace
+### 1. Landing Overview & Live Cross-DEX Arbitrage Spreads (`/`)
+![dexa Landing Page](docs/screenshots/landing.png)
+
+### 2. 3-Pane Trading Workspace & Full 8-Tool TradingView Drawing Suite (`/terminal`)
 ![dexa 3-Pane Trading Workspace](docs/screenshots/radar.png)
 
-### 2. Fullscreen TradingView Pro Chart (`1m`–`ALL`, EMA20/50, Drawing Tools)
+### 3. Fullscreen TradingView Pro Chart (`1m`–`ALL`, EMA20/50, Fibonacci, Ruler, R:R)
 ![dexa Fullscreen TradingView Terminal](docs/screenshots/terminal.png)
 
-### 3. Cross-DEX Arbitrage Simulator & Live Jupiter 4-Size Slippage Curve
+### 4. Cross-DEX Arbitrage Simulator & Live Jupiter 4-Size Slippage Curve
 ![dexa Cross-DEX Arbitrage Simulator](docs/screenshots/spread-matrix.png)
-
-### 4. Solana Wallet Connection (Privy — Phantom, Solflare, Backpack)
-![dexa Solana Wallet Connect](docs/screenshots/wallet-connect.png)
 
 ---
 

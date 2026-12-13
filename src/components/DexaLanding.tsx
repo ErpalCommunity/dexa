@@ -64,8 +64,8 @@ export function DexaLanding() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Minimal Borderless Header (exact h-8 symmetry) */}
-      <header className="sticky top-0 z-30 bg-[#060710]/85 backdrop-blur-md">
+      {/* Minimal Transparent Header (exact h-8 symmetry) */}
+      <header className="relative z-40 bg-transparent">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
           <Link href="/" className="inline-flex items-center gap-2 transition hover:opacity-90">
             <DexaLogo size={24} />

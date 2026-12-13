@@ -251,11 +251,68 @@ export function DexaTerminal() {
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
-  // Debounced live CoinGecko search
+  // Instant 0ms local search across loaded Solana markets + fast 150ms remote CoinGecko search for long-tail tokens
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       setSearchResults([]);
+      setSearchLoading(false);
+      return;
+    }
+
+    const qLower = trimmed.toLowerCase();
+    const localMatches: SearchTokenItem[] = [];
+    const seen = new Set<string>();
+
+    for (const s of spreads) {
+      if (
+        s.symbol.toLowerCase().includes(qLower) ||
+        s.name.toLowerCase().includes(qLower) ||
+        s.address.toLowerCase().startsWith(qLower)
+      ) {
+        seen.add(s.address);
+        localMatches.push({
+          address: s.address,
+          name: s.name,
+          symbol: s.symbol,
+          imageUrl: s.imageUrl,
+          priceUsd: s.priceUsd,
+          priceChange24h: s.priceChange24h,
+          liquidityUsd: s.totalLiquidityUsd,
+          volume24hUsd: s.totalVolume24hUsd,
+          dex: `${s.bestBuyDex} · ${s.spreadBps} bps`,
+        });
+      }
+    }
+
+    for (const r of [...trendingPools, ...newPools]) {
+      if (seen.has(r.address)) continue;
+      if (
+        r.symbol.toLowerCase().includes(qLower) ||
+        r.name.toLowerCase().includes(qLower) ||
+        r.address.toLowerCase().startsWith(qLower)
+      ) {
+        seen.add(r.address);
+        localMatches.push({
+          address: r.address,
+          name: r.name,
+          symbol: r.symbol,
+          imageUrl: r.imageUrl,
+          priceUsd: r.priceUsd,
+          priceChange24h: r.priceChange24h,
+          liquidityUsd: r.liquidityUsd,
+          volume24hUsd: r.volume24hUsd,
+          dex: r.dex,
+        });
+      }
+    }
+
+    if (localMatches.length > 0) {
+      setSearchResults(localMatches.slice(0, 8));
+      setSearchOpen(true);
+    }
+
+    if (trimmed.length < 2) {
       setSearchLoading(false);
       return;
     }
@@ -268,19 +325,26 @@ export function DexaTerminal() {
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { results?: SearchTokenItem[] };
         if (!cancelled) {
-          setSearchResults(data.results ?? []);
+          const merged = [...localMatches];
+          for (const item of data.results ?? []) {
+            if (!seen.has(item.address)) {
+              seen.add(item.address);
+              merged.push(item);
+            }
+          }
+          setSearchResults(merged.slice(0, 8));
           setSearchOpen(true);
         }
       } finally {
         if (!cancelled) setSearchLoading(false);
       }
-    }, 240);
+    }, 150);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, spreads, trendingPools, newPools]);
 
   async function handleSelectPoolFromMatrix(pool: DexPoolQuote) {
     setSelectedPool(pool);
@@ -324,8 +388,8 @@ export function DexaTerminal() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Pro Terminal Top Execution Bar (Exact h-8 Control Symmetry) */}
-      <header className="sticky top-0 z-30 bg-[#060710]/92 backdrop-blur-md">
+      {/* Pro Terminal Transparent Top Execution Bar (Exact h-8 Control Symmetry) */}
+      <header className="relative z-40 bg-transparent">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3">
           {/* Left: Brand + Inline Command Search */}
           <div className="flex min-w-0 items-center gap-3">
@@ -376,7 +440,7 @@ export function DexaTerminal() {
               </form>
 
               {searchOpen && searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-9 z-50 max-h-80 w-72 overflow-y-auto rounded-2xl bg-[#0D1020] p-1.5 shadow-2xl sm:w-80">
+                <div className="absolute left-0 top-10 z-[100] max-h-80 w-80 overflow-y-auto rounded-2xl bg-[#0D1020] p-2 shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
                   {searchResults.map((item) => (
                     <button
                       key={item.address}

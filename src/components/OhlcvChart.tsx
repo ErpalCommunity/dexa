@@ -20,6 +20,7 @@ import {
 import {
   AlignJustify,
   CandlestickChart,
+  Columns2,
   Crosshair,
   Expand,
   LineChart,
@@ -86,6 +87,9 @@ interface Props {
   poolLabel: string;
   initialCandles: OhlcvCandle[];
   symbol: string;
+  splitActive?: boolean;
+  onToggleSplit?: () => void;
+  compactMode?: boolean;
 }
 
 function formatCandleTime(tsSec: number, tf: TimeframeKey): string {
@@ -136,7 +140,15 @@ function computeEma(
   return out;
 }
 
-export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: Props) {
+export function OhlcvChart({
+  poolAddress,
+  poolLabel,
+  initialCandles,
+  symbol,
+  splitActive = false,
+  onToggleSplit,
+  compactMode = false,
+}: Props) {
   const [tf, setTf] = useState<TimeframeKey>("all");
   const [candles, setCandles] = useState<OhlcvCandle[]>(initialCandles);
   const [loading, setLoading] = useState(false);
@@ -769,6 +781,22 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
             <span className="hidden sm:inline">Fit</span>
           </button>
 
+          {onToggleSplit && !expanded && (
+            <button
+              type="button"
+              onClick={onToggleSplit}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition ${
+                splitActive
+                  ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
+                  : "bg-[#161926] text-[#CBD5E1] hover:bg-[#1D2133] hover:text-white"
+              }`}
+              title="Compare two live DEX pools side-by-side"
+            >
+              <Columns2 className="h-3.5 w-3.5" strokeWidth={2.5} />
+              <span className="hidden sm:inline">2× Split</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
@@ -795,7 +823,11 @@ export function OhlcvChart({ poolAddress, poolLabel, initialCandles, symbol }: P
       </div>
 
       {/* Main Workspace: Full 8-Tool Left Drawing Rail + TradingView Canvas */}
-      <div className={`mt-2.5 flex gap-2 ${expanded ? "min-h-0 flex-1" : "h-[400px]"}`}>
+      <div
+        className={`mt-2.5 flex gap-2 ${
+          expanded ? "min-h-0 flex-1" : compactMode ? "h-[330px]" : "h-[400px]"
+        }`}
+      >
         {/* TradingView Left Drawing Toolbar (8 Real Interactive Tools) */}
         <div className="flex w-9 shrink-0 flex-col items-center gap-1 rounded-md bg-[#0A0C12] py-2">
           {(

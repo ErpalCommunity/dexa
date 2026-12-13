@@ -125,20 +125,3 @@ footer {
 #privy-modal-content div:has(> svg[width="32"][height="32"]):has(+ div > h3) > svg {
   opacity: 0 !important;
 }
-
-/* Ensure Privy modal subtitle displays dexa cleanly */
-#privy-modal-content h3 + p,
-#privy-modal-content h3 + div {
-  font-size: 0 !important;
-  line-height: 0 !important;
-}
-
-#privy-modal-content h3 + p::after,
-#privy-modal-content h3 + div::after {
-  content: "Connect a Solana wallet to dexa";
-  font-size: 13px !important;
-  line-height: 1.45 !important;
-  color: #8b93a7 !important;
-  font-weight: 500 !important;
-  display: block;
-}

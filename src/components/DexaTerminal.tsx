@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight,
   ArrowUpRight,
+  Bell,
   Calculator,
   Check,
   Copy,
@@ -97,6 +98,15 @@ export function DexaTerminal() {
   const [selectedPool, setSelectedPool] = useState<DexPoolQuote | null>(null);
   const [poolCandles, setPoolCandles] = useState<OhlcvCandle[]>([]);
 
+  // 2x Split TradingView comparison state
+  const [splitMode, setSplitMode] = useState(false);
+  const [comparePool, setComparePool] = useState<DexPoolQuote | null>(null);
+  const [compareCandles, setCompareCandles] = useState<OhlcvCandle[]>([]);
+
+  // Live Spread Alerts (bps threshold + 30s auto-refresh)
+  const [alertBps, setAlertBps] = useState<number>(75);
+  const [alertBanner, setAlertBanner] = useState<SpreadScannerItem | null>(null);
+
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchTokenItem[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -126,6 +136,8 @@ export function DexaTerminal() {
       setMarket(typed);
       setSelectedPool(typed.pools[0] ?? null);
       setPoolCandles(typed.ohlcv ?? []);
+      setComparePool(typed.pools[1] ?? typed.pools[0] ?? null);
+      setCompareCandles([]);
       if (typed.solUsd > 0) setSolUsd(typed.solUsd);
     } catch {
       setMarketError("Network error while loading Solana market telemetry.");
@@ -179,6 +191,50 @@ export function DexaTerminal() {
     initialLoadedRef.current = true;
     loadScanner(true);
   }, [loadScanner]);
+
+  // 30s live auto-refresh for Cross-DEX Spread Scanner + alert trigger
+  useEffect(() => {
+    const id = setInterval(() => {
+      loadScanner(false);
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [loadScanner]);
+
+  useEffect(() => {
+    if (alertBps <= 0 || spreads.length === 0) {
+      setAlertBanner(null);
+      return;
+    }
+    const trigger = spreads.find(
+      (s) => s.spreadBps >= alertBps && s.address !== activeMint
+    );
+    if (trigger) {
+      setAlertBanner(trigger);
+    }
+  }, [spreads, alertBps, activeMint]);
+
+  // Load secondary pool OHLCV automatically whenever 2x Split View is toggled on
+  useEffect(() => {
+    if (!splitMode || !comparePool) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/ohlcv/${encodeURIComponent(comparePool.poolAddress)}?tf=all`
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { candles?: OhlcvCandle[] };
+        if (!cancelled && Array.isArray(data.candles)) {
+          setCompareCandles(data.candles);
+        }
+      } catch {
+        // ignore compare pool load error
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [splitMode, comparePool]);
 
   // Close search dropdown on outside click
   useEffect(() => {
@@ -469,25 +525,44 @@ export function DexaTerminal() {
             mobilePane === "scanner" ? "flex" : "hidden"
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5">
               <ArrowLeftRight className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
               <h1 className="text-xs font-bold tracking-tight text-[#F8FAFC]">
-                Cross-DEX Spread Scanner
+                Spread Scanner
               </h1>
             </div>
-            <button
-              type="button"
-              onClick={() => loadScanner(false)}
-              disabled={scannerLoading}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#161926] text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
-              title="Rescan all Solana DEX spreads"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${scannerLoading ? "animate-spin text-[#818CF8]" : ""}`}
-                strokeWidth={2.5}
-              />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setAlertBps((prev) =>
+                    prev === 0 ? 50 : prev === 50 ? 75 : prev === 75 ? 100 : 0
+                  )
+                }
+                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[10px] font-bold tabular-nums transition ${
+                  alertBps > 0
+                    ? "bg-[#6366F1]/25 text-[#A5B4FC]"
+                    : "bg-[#161926] text-[#8B93A7] hover:text-white"
+                }`}
+                title="Cycle live spread alert threshold (Off / 50 / 75 / 100 bps)"
+              >
+                <Bell className="h-3 w-3" strokeWidth={2.5} />
+                <span>{alertBps > 0 ? `≥${alertBps}b` : "Off"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => loadScanner(false)}
+                disabled={scannerLoading}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#161926] text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
+                title="Rescan all Solana DEX spreads"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${scannerLoading ? "animate-spin text-[#818CF8]" : ""}`}
+                  strokeWidth={2.5}
+                />
+              </button>
+            </div>
           </div>
 
           {/* Scanner Mode Tabs */}
@@ -722,7 +797,7 @@ export function DexaTerminal() {
                 </div>
               </div>
 
-              {/* TradingView Pro Candlestick Terminal */}
+              {/* TradingView Pro Candlestick Terminal (+ Optional 2x Split DEX Comparison) */}
               <div className="relative">
                 {marketLoading && (
                   <div className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md bg-[#161926] px-2 py-1 text-[10px] font-bold text-[#A5B4FC]">
@@ -730,16 +805,31 @@ export function DexaTerminal() {
                     Syncing
                   </div>
                 )}
-                <OhlcvChart
-                  poolAddress={selectedPool?.poolAddress ?? market.primaryPoolAddress}
-                  poolLabel={
-                    selectedPool
-                      ? `${selectedPool.dex} · ${selectedPool.pairName}`
-                      : "Primary Pool"
-                  }
-                  initialCandles={poolCandles}
-                  symbol={market.symbol}
-                />
+                <div className={splitMode ? "grid grid-cols-1 gap-3 lg:grid-cols-2" : ""}>
+                  <OhlcvChart
+                    poolAddress={selectedPool?.poolAddress ?? market.primaryPoolAddress}
+                    poolLabel={
+                      selectedPool
+                        ? `${selectedPool.dex} · ${selectedPool.pairName}`
+                        : "Primary Pool"
+                    }
+                    initialCandles={poolCandles}
+                    symbol={market.symbol}
+                    splitActive={splitMode}
+                    onToggleSplit={() => setSplitMode((v) => !v)}
+                    compactMode={splitMode}
+                  />
+
+                  {splitMode && comparePool && (
+                    <OhlcvChart
+                      poolAddress={comparePool.poolAddress}
+                      poolLabel={`${comparePool.dex} · ${comparePool.pairName} (Compare)`}
+                      initialCandles={compareCandles.length > 0 ? compareCandles : poolCandles}
+                      symbol={market.symbol}
+                      compactMode
+                    />
+                  )}
+                </div>
               </div>
 
               {/* Bottom Tabbed Intelligence Deck (Venues / Arb Simulator / Live Order Flow) */}
@@ -820,6 +910,41 @@ export function DexaTerminal() {
           )}
         </aside>
       </main>
+
+      {/* Live Spread Alert Toast */}
+      {alertBanner && alertBps > 0 && (
+        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-3 rounded-lg bg-[#161926] px-3.5 py-2.5 shadow-2xl">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[#22C55E]" />
+          <div className="text-xs tabular-nums">
+            <div className="font-bold text-[#F8FAFC]">
+              {alertBanner.symbol} Spread Alert ·{" "}
+              <span className="text-[#A5B4FC]">{alertBanner.spreadBps} bps</span>
+            </div>
+            <div className="text-[11px] font-medium text-[#8B93A7]">
+              {alertBanner.bestBuyDex} → {alertBanner.bestSellDex} (+${alertBanner.estArbPer10kUsd.toFixed(0)} / $10K)
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const target = alertBanner.address;
+              setAlertBanner(null);
+              openMarket(target);
+            }}
+            className="h-7 rounded-md bg-[#6366F1] px-2.5 text-[11px] font-bold text-white transition hover:bg-[#5558E6]"
+          >
+            Trade
+          </button>
+          <button
+            type="button"
+            onClick={() => setAlertBanner(null)}
+            className="text-[#8B93A7] hover:text-white"
+            aria-label="Dismiss spread alert"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
 
       {/* Clean Minimal Footer with Required CoinGecko Attribution */}
       <footer className="mt-auto py-4">

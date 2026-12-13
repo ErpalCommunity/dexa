@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
+  Layers2,
   Loader2,
   Route,
   SlidersHorizontal,
@@ -31,6 +32,10 @@ export function TradeExecutionDesk({ token }: Props) {
 
   const isTargetSol = token.address === SOL_MINT;
   const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [execMode, setExecMode] = useState<"market" | "split">("market");
+  const [clips, setClips] = useState<number>(3);
+  const [completedClips, setCompletedClips] = useState<number>(0);
+
   const [amountStr, setAmountStr] = useState<string>(isTargetSol ? "50" : "0.5");
   const [slippageBps, setSlippageBps] = useState<number>(50);
 
@@ -38,6 +43,7 @@ export function TradeExecutionDesk({ token }: Props) {
   const [tokenBalance, setTokenBalance] = useState<number | null>(null);
 
   const [quote, setQuote] = useState<TradeQuoteResult | null>(null);
+  const [clipQuote, setClipQuote] = useState<TradeQuoteResult | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
@@ -45,15 +51,18 @@ export function TradeExecutionDesk({ token }: Props) {
   const [txSig, setTxSig] = useState<string | null>(null);
   const [execError, setExecError] = useState<string | null>(null);
 
-  // Reset input default when switching tokens
   useEffect(() => {
     setSide("buy");
     setAmountStr(token.address === SOL_MINT ? "50" : "0.5");
+    setCompletedClips(0);
     setTxSig(null);
     setExecError(null);
   }, [token.address]);
 
-  // Fetch connected wallet SOL + token balance via server Helius RPC proxy
+  useEffect(() => {
+    setCompletedClips(0);
+  }, [execMode, clips, side, amountStr]);
+
   useEffect(() => {
     if (!connected || !address) {
       setSolBalance(null);
@@ -81,11 +90,11 @@ export function TradeExecutionDesk({ token }: Props) {
     };
   }, [connected, address, token.address, txSig]);
 
-  // Live debounced Jupiter quote
   useEffect(() => {
     const parsed = Number(amountStr);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setQuote(null);
+      setClipQuote(null);
       setQuoteError(null);
       return;
     }
@@ -95,25 +104,50 @@ export function TradeExecutionDesk({ token }: Props) {
       setQuoteLoading(true);
       setQuoteError(null);
       try {
-        const params = new URLSearchParams({
-          side,
-          tokenMint: token.address,
-          decimals: String(token.decimals || 6),
-          amount: String(parsed),
-          slippageBps: String(slippageBps),
-        });
-        const res = await fetch(`/api/trade/quote?${params.toString()}`);
-        const data = await res.json();
-        if (cancelled) return;
-        if (!res.ok) {
-          setQuote(null);
-          setQuoteError(data.error || "No route available for this size.");
+        const fetchQ = async (amt: number) => {
+          const params = new URLSearchParams({
+            side,
+            tokenMint: token.address,
+            decimals: String(token.decimals || 6),
+            amount: String(amt),
+            slippageBps: String(slippageBps),
+          });
+          const r = await fetch(`/api/trade/quote?${params.toString()}`);
+          const d = await r.json();
+          if (!r.ok) return { ok: false as const, error: d.error as string };
+          return { ok: true as const, data: d as TradeQuoteResult };
+        };
+
+        if (execMode === "split") {
+          const [fullRes, perClipRes] = await Promise.all([
+            fetchQ(parsed),
+            fetchQ(Number((parsed / clips).toFixed(6))),
+          ]);
+          if (cancelled) return;
+          if (!perClipRes.ok) {
+            setQuote(null);
+            setClipQuote(null);
+            setQuoteError(perClipRes.error || "No split route available.");
+          } else {
+            setQuote(fullRes.ok ? fullRes.data : null);
+            setClipQuote(perClipRes.data);
+          }
         } else {
-          setQuote(data as TradeQuoteResult);
+          const fullRes = await fetchQ(parsed);
+          if (cancelled) return;
+          if (!fullRes.ok) {
+            setQuote(null);
+            setClipQuote(null);
+            setQuoteError(fullRes.error || "No route available for this size.");
+          } else {
+            setQuote(fullRes.data);
+            setClipQuote(null);
+          }
         }
       } catch {
         if (!cancelled) {
           setQuote(null);
+          setClipQuote(null);
           setQuoteError("Could not reach Jupiter routing engine.");
         }
       } finally {
@@ -125,10 +159,11 @@ export function TradeExecutionDesk({ token }: Props) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [side, amountStr, slippageBps, token.address, token.decimals]);
+  }, [side, amountStr, slippageBps, execMode, clips, token.address, token.decimals]);
 
   const paySymbol = side === "buy" ? (isTargetSol ? "USDC" : "SOL") : token.symbol;
   const receiveSymbol = side === "buy" ? token.symbol : isTargetSol ? "USDC" : "SOL";
+  const activeQuote = execMode === "split" ? clipQuote : quote;
 
   const availableBalance =
     side === "buy"
@@ -148,12 +183,19 @@ export function TradeExecutionDesk({ token }: Props) {
     return amt * token.priceUsd;
   })();
 
+  const impactSavedPct =
+    execMode === "split" && quote && clipQuote
+      ? Math.max(0, quote.priceImpactPct - clipQuote.priceImpactPct)
+      : 0;
+  const estSavedUsd =
+    estimatedPayUsd !== null ? (estimatedPayUsd * impactSavedPct) / 100 : 0;
+
   async function handleExecuteSwap() {
     if (!connected || !address) {
       connect();
       return;
     }
-    if (!quote?.rawQuote) return;
+    if (!activeQuote?.rawQuote) return;
 
     setExecuting(true);
     setExecError(null);
@@ -164,7 +206,7 @@ export function TradeExecutionDesk({ token }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          quoteResponse: quote.rawQuote,
+          quoteResponse: activeQuote.rawQuote,
           userPublicKey: address,
         }),
       });
@@ -176,6 +218,9 @@ export function TradeExecutionDesk({ token }: Props) {
       const rawBytes = Uint8Array.from(atob(swapData.swapTransaction), (c) => c.charCodeAt(0));
       const signature = await signAndSendSwap(rawBytes);
       setTxSig(signature);
+      if (execMode === "split") {
+        setCompletedClips((c) => Math.min(clips, c + 1));
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Transaction cancelled or failed.";
       setExecError(msg);
@@ -183,6 +228,11 @@ export function TradeExecutionDesk({ token }: Props) {
       setExecuting(false);
     }
   }
+
+  const clipAmount = (() => {
+    const parsed = Number(amountStr);
+    return Number.isFinite(parsed) && parsed > 0 ? Number((parsed / clips).toFixed(4)) : 0;
+  })();
 
   return (
     <section className="rounded-lg bg-[#0F111A] p-4">
@@ -219,7 +269,7 @@ export function TradeExecutionDesk({ token }: Props) {
           type="button"
           onClick={() => {
             setSide("buy");
-            setAmountStr(isTargetSol ? "50" : "0.5");
+            setAmountStr(isTargetSol ? "50" : execMode === "split" ? "10" : "0.5");
             setTxSig(null);
             setExecError(null);
           }}
@@ -235,7 +285,11 @@ export function TradeExecutionDesk({ token }: Props) {
           type="button"
           onClick={() => {
             setSide("sell");
-            setAmountStr(tokenBalance && tokenBalance > 0 ? String(Number((tokenBalance * 0.5).toFixed(4))) : "100");
+            setAmountStr(
+              tokenBalance && tokenBalance > 0
+                ? String(Number((tokenBalance * 0.5).toFixed(4)))
+                : "100"
+            );
             setTxSig(null);
             setExecError(null);
           }}
@@ -249,10 +303,65 @@ export function TradeExecutionDesk({ token }: Props) {
         </button>
       </div>
 
+      {/* Execution Mode: Market vs Smart Split (TWAP Clips) */}
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-[#07080D] p-1">
+          <button
+            type="button"
+            onClick={() => setExecMode("market")}
+            className={`h-6 rounded-md text-[11px] font-bold transition ${
+              execMode === "market"
+                ? "bg-[#1D2133] text-[#F8FAFC]"
+                : "text-[#8B93A7] hover:text-white"
+            }`}
+          >
+            Market
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setExecMode("split");
+              if (side === "buy" && !isTargetSol && Number(amountStr) < 2) {
+                setAmountStr("10");
+              }
+            }}
+            className={`inline-flex h-6 items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+              execMode === "split"
+                ? "bg-[#6366F1] text-white"
+                : "text-[#8B93A7] hover:text-white"
+            }`}
+          >
+            <Layers2 className="h-3 w-3" strokeWidth={2.5} />
+            Smart Split
+          </button>
+        </div>
+
+        {execMode === "split" && (
+          <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+            {[3, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setClips(n)}
+                className={`h-6 rounded-md px-2 text-[10px] font-bold tabular-nums transition ${
+                  clips === n
+                    ? "bg-[#1D2133] text-[#A5B4FC]"
+                    : "text-[#8B93A7] hover:text-white"
+                }`}
+              >
+                {n}×
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Input Amount Box */}
-      <div className="mt-3 rounded-lg bg-[#161926] p-3">
+      <div className="mt-2.5 rounded-lg bg-[#161926] p-3">
         <div className="flex items-center justify-between text-[11px] font-bold text-[#8B93A7]">
-          <span>You Pay ({paySymbol})</span>
+          <span>
+            {execMode === "split" ? `Total Order (${paySymbol})` : `You Pay (${paySymbol})`}
+          </span>
           {availableBalance !== null && (
             <button
               type="button"
@@ -292,18 +401,21 @@ export function TradeExecutionDesk({ token }: Props) {
 
           <div className="flex items-center gap-1">
             {side === "buy" ? (
-              (isTargetSol ? ["25", "100", "250", "500"] : ["0.1", "0.5", "1", "5"]).map(
-                (preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setAmountStr(preset)}
-                    className="rounded bg-[#0F111A] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
-                  >
-                    {preset}
-                  </button>
-                )
-              )
+              (isTargetSol
+                ? ["25", "100", "250", "500"]
+                : execMode === "split"
+                ? ["5", "10", "25", "50"]
+                : ["0.1", "0.5", "1", "5"]
+              ).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setAmountStr(preset)}
+                  className="rounded bg-[#0F111A] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+                >
+                  {preset}
+                </button>
+              ))
             ) : (
               [0.25, 0.5, 1].map((pct) => (
                 <button
@@ -328,10 +440,14 @@ export function TradeExecutionDesk({ token }: Props) {
         </div>
       </div>
 
-      {/* Live Output Quote Box */}
+      {/* Live Output Quote / Smart Split Comparison Box */}
       <div className="mt-2 rounded-lg bg-[#161926] p-3">
         <div className="flex items-center justify-between text-[11px] font-bold text-[#8B93A7]">
-          <span>Estimated Receive ({receiveSymbol})</span>
+          <span>
+            {execMode === "split"
+              ? `Per Clip (${clipAmount} ${paySymbol} × ${clips})`
+              : `Estimated Receive (${receiveSymbol})`}
+          </span>
           {quoteLoading && (
             <span className="inline-flex items-center gap-1 text-[#818CF8]">
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -342,39 +458,79 @@ export function TradeExecutionDesk({ token }: Props) {
 
         <div className="mt-1.5 flex items-baseline justify-between gap-2">
           <span className="text-xl font-bold tabular-nums text-[#F8FAFC]">
-            {quote ? quote.outAmountFormatted : "—"}
+            {activeQuote ? activeQuote.outAmountFormatted : "—"}
           </span>
           <span className="shrink-0 rounded-md bg-[#0F111A] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
             {receiveSymbol}
           </span>
         </div>
 
-        {/* Route Hops & Price Impact */}
-        {quote && (
+        {activeQuote && (
           <div className="mt-2.5 space-y-1.5 pt-2 text-[11px] font-bold">
             <div className="flex items-center justify-between text-[#8B93A7]">
               <span className="inline-flex items-center gap-1">
                 <Route className="h-3 w-3 text-[#818CF8]" strokeWidth={2.5} />
                 Smart Route
               </span>
-              <span className="max-w-[190px] truncate text-[#CBD5E1]">
-                {quote.routeHops.join(" → ")}
+              <span className="max-w-[165px] truncate text-[#CBD5E1]">
+                {activeQuote.routeHops.join(" → ")}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[#8B93A7]">
-              <span>Price Impact</span>
-              <span
-                className={`tabular-nums ${
-                  quote.priceImpactPct <= 0.5
-                    ? "text-[#22C55E]"
-                    : quote.priceImpactPct <= 2
-                    ? "text-[#F59E0B]"
-                    : "text-[#F43F5E]"
-                }`}
-              >
-                {quote.priceImpactPct < 0.01 ? "<0.01%" : `${quote.priceImpactPct.toFixed(2)}%`}
-              </span>
-            </div>
+
+            {execMode === "split" && quote ? (
+              <>
+                <div className="flex items-center justify-between text-[#8B93A7]">
+                  <span>Single vs Split Impact</span>
+                  <span className="tabular-nums text-[#22C55E]">
+                    {quote.priceImpactPct.toFixed(2)}% → {activeQuote.priceImpactPct.toFixed(2)}%
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[#8B93A7]">
+                  <span>Slippage Saved</span>
+                  <span className="tabular-nums text-[#A5B4FC]">
+                    {impactSavedPct > 0.005
+                      ? `~${formatUsd(estSavedUsd)} (${Math.round(impactSavedPct * 100)} bps)`
+                      : "Deep book (<1 bps)"}
+                  </span>
+                </div>
+                {/* Clip Execution Progress Bar */}
+                <div className="pt-1">
+                  <div className="flex items-center justify-between text-[10px] text-[#8B93A7]">
+                    <span>Clip Progress</span>
+                    <span className="tabular-nums text-[#F8FAFC]">
+                      {completedClips} / {clips} executed
+                    </span>
+                  </div>
+                  <div className="mt-1 flex gap-1">
+                    {Array.from({ length: clips }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className={`h-1.5 flex-1 rounded-full ${
+                          idx < completedClips ? "bg-[#22C55E]" : "bg-[#0F111A]"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between text-[#8B93A7]">
+                <span>Price Impact</span>
+                <span
+                  className={`tabular-nums ${
+                    activeQuote.priceImpactPct <= 0.5
+                      ? "text-[#22C55E]"
+                      : activeQuote.priceImpactPct <= 2
+                      ? "text-[#F59E0B]"
+                      : "text-[#F43F5E]"
+                  }`}
+                >
+                  {activeQuote.priceImpactPct < 0.01
+                    ? "<0.01%"
+                    : `${activeQuote.priceImpactPct.toFixed(2)}%`}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -386,7 +542,7 @@ export function TradeExecutionDesk({ token }: Props) {
       {/* Primary Action Button */}
       <button
         type="button"
-        disabled={connected && (executing || quoteLoading || !quote)}
+        disabled={connected && (executing || quoteLoading || !activeQuote)}
         onClick={handleExecuteSwap}
         className={`mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-bold tracking-tight transition disabled:opacity-45 ${
           !connected
@@ -405,6 +561,13 @@ export function TradeExecutionDesk({ token }: Props) {
           <>
             <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.5} />
             Awaiting Wallet Signature…
+          </>
+        ) : execMode === "split" ? (
+          <>
+            <span>
+              Execute Clip {Math.min(clips, completedClips + 1)}/{clips} ({clipAmount} {paySymbol})
+            </span>
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.5} />
           </>
         ) : (
           <>

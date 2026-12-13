@@ -4,7 +4,8 @@
 
 Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trading & Financial Markets with CoinGecko Data** track.
 
-- **Live App:** https://dexa-orpin.vercel.app
+- **Live App:** https://usedexa.fun
+- **Terminal Direct Link:** https://usedexa.fun/terminal
 - **Repository:** https://github.com/ErpalCommunity/dexa
 - **Market Data:** Powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=dexa&utm_medium=referral)
 
@@ -28,12 +29,10 @@ Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trad
 
 ## Key Features
 
-- **Live Cross-DEX Spread Scanner (`/api/scanner`):** Continuously scans active Solana DEX pools (Meteora, Orca, Raydium, Raydium CLMM, PumpSwap) across top Solana markets, ranking opportunities in real time by live spread (`bps`), Best Buy → Best Sell venue route, and estimated arbitrage edge per `$10K` notional, alongside `Hot` and `New` launch feeds.
-- **Interactive TradingView Pro Chart (`1m / 5m / 15m / 1h / 4h / 1D / 1W / ALL`):** Powered by TradingView `lightweight-charts` with multi-page lifetime history (`364+` daily candles / `1,000` intraday bars), Candles & Area modes, `EMA 20`, `EMA 50`, `VOL`, `LOG` scale, left drawing rail (Crosshair, Horizontal Support/Resistance Levels, Trendlines), one-click `Fit`, and true edge-to-edge **Fullscreen (`Expand`)**.
-- **Cross-DEX Arbitrage Simulator & Venue Matrix:** Compares every active pool for the selected token, highlights `BEST BUY` vs `BEST SELL` venues, lets traders click any pool to chart it, and simulates `$1K / $5K / $10K / $25K` Leg 1 → Leg 2 gross spread minus live round-trip Jupiter slippage & fees to show net capturable edge.
-- **Jupiter 4-Size Slippage Curve Simulator:** Fires parallel live Jupiter quotes across `0.5`, `2`, `10`, and `25 SOL` order sizes to map real execution depth, price impact %, route hops, and split-order guidance before placing a trade.
-- **Live DEX Order Flow & Whale Tape:** Streams recent onchain DEX prints with maker addresses, Solscan transaction links, and a dedicated `Whales (≥ $2.5K)` filter.
-- **Two-Way Execution Desk (`BUY` & `SELL`):** Connects Solana wallets via Privy (`Phantom`, `Solflare`, `Backpack`), reads live SOL & SPL token balances via server-proxied Solana RPC, supports custom slippage tolerances (`0.3% / 0.5% / 1.0%`), shows hop-by-hop Jupiter routes, and signs & broadcasts real Mainnet transactions.
+- **Live Cross-DEX Spread Scanner & Alerts (`/api/scanner`):** Continuously scans active Solana DEX pools (Meteora, Orca, Raydium, Raydium CLMM, PumpSwap) every 30s, ranking opportunities by live spread (`bps`), Best Buy → Best Sell venue route, and estimated arbitrage edge per `$10K`, with configurable `≥ 50 / 75 / 100 bps` spread alerts.
+- **Interactive TradingView Pro Chart (`1m`–`ALL`, `2× Split` & Fullscreen):** Powered by TradingView `lightweight-charts` with multi-page lifetime history (`364+` daily candles / `1,000` intraday bars), `EMA 20/50`, `VOL`, `LOG`, full 8-tool drawing rail (Trendlines, Horizontal Levels, Fibonacci 0–100%, Move Ruler, Long/Short 2:1 R:R, Undo/Clear), side-by-side **`2× Split` DEX comparison**, and edge-to-edge **Fullscreen**.
+- **Cross-DEX Arbitrage Simulator & Venue Matrix:** Compares every active pool for the selected token, highlights `BEST BUY` vs `BEST SELL` venues, lets traders click any pool to chart it, and simulates `$1K / $5K / $10K / $25K` Leg 1 → Leg 2 gross spread minus live round-trip Jupiter slippage & fees.
+- **Two-Way Execution Desk (`Market` & `Smart Split` Clips) + 4-Size Slippage Curve:** Simulates live Jupiter impact at `0.5 / 2 / 10 / 25 SOL`, compares single-order vs `3× / 5× Smart Split` slippage savings in real time, connects Phantom/Solflare/Backpack via Privy, reads Helius RPC balances, and executes real Solana Mainnet swaps.
 
 ---
 

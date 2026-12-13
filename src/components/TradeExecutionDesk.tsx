@@ -18,11 +18,42 @@ import { TokenMarketTerminalData, TradeQuoteResult } from "@/lib/types";
 import { formatUsd } from "@/lib/format";
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
+const SOL_ICON =
+  "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989";
+const USDC_ICON =
+  "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694";
 const SLIPPAGE_OPTIONS = [
   { label: "0.3%", bps: 30 },
   { label: "0.5%", bps: 50 },
   { label: "1.0%", bps: 100 },
 ];
+
+function AssetPill({ symbol, iconUrl }: { symbol: string; iconUrl: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [iconUrl]);
+
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#0D1020] py-1 pl-1.5 pr-2.5 text-xs font-bold text-[#F8FAFC]">
+      {iconUrl && !failed ? (
+        <img
+          src={iconUrl}
+          alt={symbol}
+          width={18}
+          height={18}
+          onError={() => setFailed(true)}
+          className="h-[18px] w-[18px] shrink-0 rounded-full object-cover"
+        />
+      ) : (
+        <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[#1C223D] text-[9px] font-bold text-[#A5B4FC]">
+          {symbol.slice(0, 2).toUpperCase()}
+        </span>
+      )}
+      <span>{symbol}</span>
+    </span>
+  );
+}
 
 interface Props {
   token: TokenMarketTerminalData;
@@ -163,7 +194,9 @@ export function TradeExecutionDesk({ token }: Props) {
   }, [side, amountStr, slippageBps, execMode, clips, token.address, token.decimals]);
 
   const paySymbol = side === "buy" ? (isTargetSol ? "USDC" : "SOL") : token.symbol;
+  const payIcon = side === "buy" ? (isTargetSol ? USDC_ICON : SOL_ICON) : token.imageUrl;
   const receiveSymbol = side === "buy" ? token.symbol : isTargetSol ? "USDC" : "SOL";
+  const receiveIcon = side === "buy" ? token.imageUrl : isTargetSol ? USDC_ICON : SOL_ICON;
   const activeQuote = execMode === "split" ? clipQuote : quote;
 
   const availableBalance =
@@ -390,9 +423,7 @@ export function TradeExecutionDesk({ token }: Props) {
             placeholder="0.00"
             className="w-full bg-transparent text-xl font-bold tabular-nums text-[#F8FAFC] outline-none placeholder:text-[#4B5563]"
           />
-          <span className="shrink-0 rounded-xl bg-[#0D1020] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
-            {paySymbol}
-          </span>
+          <AssetPill symbol={paySymbol} iconUrl={payIcon} />
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2">
@@ -412,7 +443,7 @@ export function TradeExecutionDesk({ token }: Props) {
                   key={preset}
                   type="button"
                   onClick={() => setAmountStr(preset)}
-                  className="rounded bg-[#0D1020] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
+                  className="rounded-full bg-[#0D1020] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
                 >
                   {preset}
                 </button>
@@ -431,7 +462,7 @@ export function TradeExecutionDesk({ token }: Props) {
                       setAmountStr(String(Number(val.toFixed(4))));
                     }
                   }}
-                  className="rounded bg-[#0D1020] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
+                  className="rounded-full bg-[#0D1020] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
                 >
                   {pct * 100}%
                 </button>
@@ -461,9 +492,7 @@ export function TradeExecutionDesk({ token }: Props) {
           <span className="text-xl font-bold tabular-nums text-[#F8FAFC]">
             {activeQuote ? activeQuote.outAmountFormatted : "—"}
           </span>
-          <span className="shrink-0 rounded-xl bg-[#0D1020] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
-            {receiveSymbol}
-          </span>
+          <AssetPill symbol={receiveSymbol} iconUrl={receiveIcon} />
         </div>
 
         {activeQuote && (

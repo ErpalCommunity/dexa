@@ -580,7 +580,7 @@ export async function fetchSolanaTradingRadar(): Promise<{
         buyPressurePct: tot > 0 ? (buys / tot) * 100 : 50,
         isNew,
       });
-      if (out.length >= 8) break;
+      if (out.length >= 14) break;
     }
     return out;
   };
@@ -718,6 +718,54 @@ const CORE_SPREAD_MARKETS: Array<{
     name: "Solana",
     imageUrl: "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
   },
+  {
+    address: "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+    symbol: "MEW",
+    name: "cat in a dogs world",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/36440/large/MEW.png?1711442286",
+  },
+  {
+    address: "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82",
+    symbol: "BOME",
+    name: "BOOK OF MEME",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/36071/large/bome.png?1710407255",
+  },
+  {
+    address: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
+    symbol: "DRIFT",
+    name: "Drift",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/37509/large/DRIFT.png?1715842607",
+  },
+  {
+    address: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
+    symbol: "RENDER",
+    name: "Render",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/11636/large/rndr.png?1696511529",
+  },
+  {
+    address: "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux",
+    symbol: "HNT",
+    name: "Helium",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/4284/large/helium_logo_use.png?1748092589",
+  },
+  {
+    address: "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ",
+    symbol: "W",
+    name: "Wormhole",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/35087/large/W_Token_%283%29.png?1758122686",
+  },
+  {
+    address: "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4",
+    symbol: "JLP",
+    name: "Jupiter Perps LP",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/33094/large/jlp.png?1700631386",
+  },
+  {
+    address: "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+    symbol: "FARTCOIN",
+    name: "Fartcoin",
+    imageUrl: "https://coin-images.coingecko.com/coins/images/50891/large/fart.jpg?1729503972",
+  },
 ];
 
 export async function fetchCrossDexSpreadScanner(): Promise<SpreadScannerItem[]> {
@@ -821,7 +869,7 @@ export async function fetchCrossDexSpreadScanner(): Promise<SpreadScannerItem[]>
     .sort((a, b) => b.spreadBps - a.spreadBps);
 
   if (items.length > 0) {
-    setCached("cg:spread_scanner_v1", items, 60_000);
+    setCached("cg:spread_scanner_v1", items, 90_000);
   }
   return items;
 }

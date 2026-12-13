@@ -45,6 +45,21 @@ input[type="number"] {
   appearance: textfield;
 }
 
+/* Uniswap-style gentle floating animation for token stickers on landing */
+@keyframes floatSticker {
+  0%, 100% {
+    transform: translateY(0px) rotate(var(--rot, 0deg));
+  }
+  50% {
+    transform: translateY(-9px) rotate(calc(var(--rot, 0deg) + 2deg));
+  }
+}
+
+.sticker-float {
+  animation: floatSticker var(--dur, 6.5s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

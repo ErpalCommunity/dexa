@@ -808,60 +808,115 @@ export function DexaTerminal() {
             </div>
           ) : market ? (
             <>
-              {/* Compact Pair Identity Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#0D1020] px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <TokenAvatar src={market.imageUrl} symbol={market.symbol} size={30} />
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-bold text-[#F8FAFC]">{market.name}</span>
-                      <span className="rounded bg-[#14182D] px-1.5 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
-                        {market.symbol}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyAddress(market.address)}
-                        className="inline-flex items-center gap-1 rounded bg-[#14182D] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#8B93A7] transition hover:text-white"
-                      >
-                        {formatShortAddr(market.address)}
-                        {copied ? (
-                          <Check className="h-2.5 w-2.5 text-[#22C55E]" strokeWidth={2.5} />
-                        ) : (
-                          <Copy className="h-2.5 w-2.5" strokeWidth={2.5} />
-                        )}
-                      </button>
-                      <a
-                        href={market.coingeckoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 rounded bg-[#14182D] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7] transition hover:text-white"
-                      >
-                        CoinGecko
-                        <ArrowUpRight className="h-2.5 w-2.5" strokeWidth={2.5} />
-                      </a>
+              {/* Compact Pair Identity & Market Intel Bar */}
+              <div className="rounded-2xl bg-[#0D1020] px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <TokenAvatar src={market.imageUrl} symbol={market.symbol} size={34} />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-bold text-[#F8FAFC]">{market.name}</span>
+                        <span className="rounded-full bg-[#14182D] px-2 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
+                          {market.symbol}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAddress(market.address)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#14182D] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#8B93A7] transition hover:text-white"
+                        >
+                          {formatShortAddr(market.address)}
+                          {copied ? (
+                            <Check className="h-2.5 w-2.5 text-[#22C55E]" strokeWidth={2.5} />
+                          ) : (
+                            <Copy className="h-2.5 w-2.5" strokeWidth={2.5} />
+                          )}
+                        </button>
+                        <a
+                          href={market.coingeckoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-[#14182D] px-2 py-0.5 text-[10px] font-bold text-[#8B93A7] transition hover:text-white"
+                        >
+                          CoinGecko
+                          <ArrowUpRight className="h-2.5 w-2.5" strokeWidth={2.5} />
+                        </a>
+                        <a
+                          href={`https://solscan.io/token/${market.address}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-[#14182D] px-2 py-0.5 text-[10px] font-bold text-[#8B93A7] transition hover:text-white"
+                        >
+                          Solscan
+                          <ArrowUpRight className="h-2.5 w-2.5" strokeWidth={2.5} />
+                        </a>
+                      </div>
                     </div>
+                  </div>
+
+                  {/* Live Price + Spread Pill */}
+                  <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                    <span className="text-base font-bold text-[#F8FAFC]">
+                      {formatPrice(market.priceUsd)}
+                    </span>
+                    {market.priceChange24h !== null && (
+                      <span
+                        className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          market.priceChange24h >= 0
+                            ? "bg-[#22C55E]/15 text-[#22C55E]"
+                            : "bg-[#F43F5E]/15 text-[#F43F5E]"
+                        }`}
+                      >
+                        {formatPct(market.priceChange24h)}
+                      </span>
+                    )}
+                    <span className="inline-flex whitespace-nowrap rounded-full bg-[#6366F1]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
+                      {market.spread.spreadBps} bps spread
+                    </span>
                   </div>
                 </div>
 
-                {/* Live Price + 2x2 / inline key stats */}
-                <div className="flex flex-wrap items-center gap-2 tabular-nums">
-                  <span className="text-base font-bold text-[#F8FAFC]">
-                    {formatPrice(market.priceUsd)}
-                  </span>
-                  {market.priceChange24h !== null && (
-                    <span
-                      className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                        market.priceChange24h >= 0
-                          ? "bg-[#22C55E]/15 text-[#22C55E]"
-                          : "bg-[#F43F5E]/15 text-[#F43F5E]"
-                      }`}
-                    >
-                      {formatPct(market.priceChange24h)}
-                    </span>
-                  )}
-                  <span className="inline-flex whitespace-nowrap rounded bg-[#6366F1]/20 px-2 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
-                    {market.spread.spreadBps} bps spread
-                  </span>
+                {/* Live Token Market Profile Strip */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2 tabular-nums sm:grid-cols-5">
+                  <div className="rounded-xl bg-[#14182D] px-2.5 py-1.5">
+                    <div className="text-[10px] font-bold text-[#8B93A7]">
+                      {market.marketCapUsd ? "Market Cap" : "FDV"}
+                    </div>
+                    <div className="text-xs font-bold text-[#F8FAFC]">
+                      {formatUsd(market.marketCapUsd ?? market.fdvUsd)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#14182D] px-2.5 py-1.5">
+                    <div className="text-[10px] font-bold text-[#8B93A7]">DEX Liquidity</div>
+                    <div className="text-xs font-bold text-[#F8FAFC]">
+                      {formatUsd(market.spread.totalLiquidityUsd)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#14182D] px-2.5 py-1.5">
+                    <div className="text-[10px] font-bold text-[#8B93A7]">24h Volume</div>
+                    <div className="text-xs font-bold text-[#F8FAFC]">
+                      {formatUsd(market.spread.totalVolume24hUsd)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#14182D] px-2.5 py-1.5">
+                    <div className="text-[10px] font-bold text-[#8B93A7]">Vol / Liq</div>
+                    <div className="text-xs font-bold text-[#38BDF8]">
+                      {market.spread.turnoverRatio.toFixed(2)}x
+                    </div>
+                  </div>
+                  <div className="col-span-2 rounded-xl bg-[#14182D] px-2.5 py-1.5 sm:col-span-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-[#8B93A7]">
+                      <span>24h Buy</span>
+                      <span className="text-[#F8FAFC]">
+                        {Math.round(market.pools[0]?.buyPressurePct ?? 50)}%
+                      </span>
+                    </div>
+                    <div className="mt-1 flex h-1.5 w-full overflow-hidden rounded-full bg-[#F43F5E]/40">
+                      <div
+                        className="h-full bg-[#22C55E]"
+                        style={{ width: `${Math.round(market.pools[0]?.buyPressurePct ?? 50)}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 

@@ -156,20 +156,14 @@ export async function fetchSolUsdPrice(): Promise<number> {
   return 100;
 }
 
-export async function fetchPoolOhlcv(
+async function fetchRawOhlcvUnit(
   poolAddress: string,
-  tf: TimeframeKey = "1h"
+  unit: string,
+  aggregate: number,
+  limit: number
 ): Promise<OhlcvCandle[]> {
-  const tfConfig: Record<TimeframeKey, { unit: string; aggregate: number; limit: number }> = {
-    "15m": { unit: "minute", aggregate: 15, limit: 48 },
-    "1h": { unit: "hour", aggregate: 1, limit: 48 },
-    "4h": { unit: "hour", aggregate: 4, limit: 48 },
-    "1d": { unit: "day", aggregate: 1, limit: 45 },
-  };
-  const cfg = tfConfig[tf] || tfConfig["1h"];
-
   const res = await fetchOnchain<Record<string, unknown>>(
-    `/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${cfg.unit}?aggregate=${cfg.aggregate}&limit=${cfg.limit}`,
+    `/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${unit}?aggregate=${aggregate}&limit=${limit}`,
     30_000
   );
 
@@ -181,17 +175,55 @@ export async function fetchPoolOhlcv(
 
   if (!Array.isArray(list)) return [];
 
-  return list
-    .map((r) => ({
-      timestamp: Number(r[0]),
-      open: Number(r[1]),
-      high: Number(r[2]),
-      low: Number(r[3]),
-      close: Number(r[4]),
-      volume: Number(r[5] ?? 0),
-    }))
-    .filter((c) => Number.isFinite(c.timestamp) && Number.isFinite(c.close) && c.close > 0)
-    .sort((a, b) => a.timestamp - b.timestamp);
+  const byTs = new Map<number, OhlcvCandle>();
+  for (const r of list) {
+    const timestamp = Number(r[0]);
+    const open = Number(r[1]);
+    const high = Number(r[2]);
+    const low = Number(r[3]);
+    const close = Number(r[4]);
+    const volume = Number(r[5] ?? 0);
+    if (
+      Number.isFinite(timestamp) &&
+      Number.isFinite(open) &&
+      Number.isFinite(high) &&
+      Number.isFinite(low) &&
+      Number.isFinite(close) &&
+      close > 0
+    ) {
+      byTs.set(timestamp, { timestamp, open, high, low, close, volume });
+    }
+  }
+
+  return Array.from(byTs.values()).sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export async function fetchPoolOhlcv(
+  poolAddress: string,
+  tf: TimeframeKey = "all"
+): Promise<OhlcvCandle[]> {
+  if (tf === "all") {
+    // Request full lifetime daily candles first (up to 1000 days = ~2.7 years).
+    // For newly launched tokens with < 20 daily candles, automatically fall back to 1h (1000h ≈ 41 days) or 15m so the chart shows rich full-lifetime candles.
+    const daily = await fetchRawOhlcvUnit(poolAddress, "day", 1, 1000);
+    if (daily.length >= 20) return daily;
+
+    const hourly = await fetchRawOhlcvUnit(poolAddress, "hour", 1, 1000);
+    if (hourly.length >= 20) return hourly;
+
+    const m15 = await fetchRawOhlcvUnit(poolAddress, "minute", 15, 1000);
+    if (m15.length >= daily.length && m15.length >= hourly.length) return m15;
+    return hourly.length >= daily.length ? hourly : daily;
+  }
+
+  const tfConfig: Record<Exclude<TimeframeKey, "all">, { unit: string; aggregate: number; limit: number }> = {
+    "15m": { unit: "minute", aggregate: 15, limit: 1000 },
+    "1h": { unit: "hour", aggregate: 1, limit: 1000 },
+    "4h": { unit: "hour", aggregate: 4, limit: 1000 },
+    "1d": { unit: "day", aggregate: 1, limit: 1000 },
+  };
+  const cfg = tfConfig[tf] || tfConfig["1d"];
+  return fetchRawOhlcvUnit(poolAddress, cfg.unit, cfg.aggregate, cfg.limit);
 }
 
 export async function fetchPoolTrades(poolAddress: string): Promise<LiveTradeItem[]> {
@@ -228,7 +260,7 @@ export async function fetchPoolTrades(poolAddress: string): Promise<LiveTradeIte
   });
 }
 
-export async function fetchTokenMultiPoolMarket(address: string, tf: TimeframeKey = "1h") {
+export async function fetchTokenMultiPoolMarket(address: string, tf: TimeframeKey = "all") {
   const [tokenSettled, poolsSettled] = await Promise.allSettled([
     fetchOnchain<Record<string, unknown>>(
       `/networks/solana/tokens/${encodeURIComponent(address)}`,

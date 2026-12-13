@@ -1,4 +1,4 @@
-export type TimeframeKey = "15m" | "1h" | "4h" | "1d";
+export type TimeframeKey = "15m" | "1h" | "4h" | "1d" | "all";
 
 export interface DexPoolQuote {
   poolAddress: string;

@@ -5,7 +5,7 @@ import { TimeframeKey } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const VALID_TFS: TimeframeKey[] = ["15m", "1h", "4h", "1d"];
+const VALID_TFS: TimeframeKey[] = ["15m", "1h", "4h", "1d", "all"];
 
 export async function GET(
   req: NextRequest,
@@ -13,8 +13,8 @@ export async function GET(
 ) {
   const { pool } = await context.params;
   const clean = pool.trim();
-  const tfParam = (req.nextUrl.searchParams.get("tf") || "1h") as TimeframeKey;
-  const tf: TimeframeKey = VALID_TFS.includes(tfParam) ? tfParam : "1h";
+  const tfParam = (req.nextUrl.searchParams.get("tf") || "all") as TimeframeKey;
+  const tf: TimeframeKey = VALID_TFS.includes(tfParam) ? tfParam : "all";
 
   if (!isValidSolanaAddress(clean)) {
     return NextResponse.json({ candles: [] }, { status: 400 });

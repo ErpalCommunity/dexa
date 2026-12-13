@@ -224,7 +224,7 @@ export function DexaTerminal() {
   async function handleSelectPoolFromMatrix(pool: DexPoolQuote) {
     setSelectedPool(pool);
     try {
-      const res = await fetch(`/api/ohlcv/${encodeURIComponent(pool.poolAddress)}?tf=1h`);
+      const res = await fetch(`/api/ohlcv/${encodeURIComponent(pool.poolAddress)}?tf=all`);
       if (res.ok) {
         const data = (await res.json()) as { candles?: OhlcvCandle[] };
         if (Array.isArray(data.candles) && data.candles.length > 0) {

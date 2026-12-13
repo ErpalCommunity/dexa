@@ -422,9 +422,16 @@ export async function fetchTokenMultiPoolMarket(address: string, tf: TimeframeKe
   canonicalPools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
   const topPools = canonicalPools.slice(0, 8);
 
-  // Filter pools with >= $10k liquidity (or fallback to all topPools) for realistic cross-DEX spread
-  const liquidPools = topPools.filter((p) => p.liquidityUsd >= 10_000);
-  const spreadSet = liquidPools.length >= 2 ? liquidPools : topPools;
+  // Filter pools with >= $10k liquidity, active 24h volume, and within ±15% of primary pool price (eliminates stale/dead outlier pools)
+  const refPrice = topPools[0]?.priceUsd ?? 0;
+  const liquidPools = topPools.filter(
+    (p) =>
+      p.liquidityUsd >= 10_000 &&
+      p.volume24hUsd >= 500 &&
+      refPrice > 0 &&
+      Math.abs(p.priceUsd - refPrice) / refPrice <= 0.15
+  );
+  const spreadSet = liquidPools.length >= 2 ? liquidPools : topPools.slice(0, 1);
 
   let bestBuyPool: DexPoolQuote | null = null;
   let bestSellPool: DexPoolQuote | null = null;
@@ -827,8 +834,18 @@ export async function fetchCrossDexSpreadScanner(): Promise<SpreadScannerItem[]>
       if (effective.length === 0) return null;
       effective.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
       const top = effective.slice(0, 8);
+      const refPrice = top[0].priceUsd;
 
-      const byPrice = [...top].sort((a, b) => a.priceUsd - b.priceUsd);
+      // Keep only actively traded pools within ±15% of primary pool price so dead/stale pools never distort bps
+      const activePools = top.filter(
+        (x) =>
+          x.volume24hUsd >= 1_000 &&
+          refPrice > 0 &&
+          Math.abs(x.priceUsd - refPrice) / refPrice <= 0.15
+      );
+      const spreadCandidates = activePools.length >= 2 ? activePools : [top[0]];
+
+      const byPrice = [...spreadCandidates].sort((a, b) => a.priceUsd - b.priceUsd);
       const bestBuy = byPrice[0];
       const bestSell = byPrice[byPrice.length - 1];
       const spreadPct =

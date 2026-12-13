@@ -1,0 +1,97 @@
+# dexa — Solana Cross-DEX Execution & Spread Terminal
+
+> Compare live Solana DEX spreads across Raydium, Orca, Meteora & PumpSwap, inspect real-time OHLCV & whale order flow, simulate Jupiter slippage curves across order sizes, and execute two-way Mainnet swaps from one minimal terminal.
+
+Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trading & Financial Markets with CoinGecko Data** track.
+
+- **Repository:** https://github.com/ErpalCommunity/dexa
+- **Market Data:** Powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=dexa&utm_medium=referral)
+
+---
+
+## Screenshots
+
+### 1. Live Solana Market Radar (Trending & New Launches)
+![dexa Market Radar](docs/screenshots/radar.png)
+
+### 2. Execution Terminal — Multi-Timeframe OHLCV & Two-Way Swap Desk
+![dexa Execution Terminal](docs/screenshots/terminal.png)
+
+### 3. Cross-DEX Spread Matrix, Jupiter 4-Size Slippage Curve & Live Order Flow
+![dexa Cross-DEX Spread Matrix and Slippage Curve](docs/screenshots/spread-matrix.png)
+
+### 4. Solana Wallet Connection (Privy — Phantom, Solflare, Backpack)
+![dexa Solana Wallet Connect](docs/screenshots/wallet-connect.png)
+
+---
+
+## Key Features
+
+- **Live Solana Market Radar:** Real-time feed of trending pools and newly launched Solana markets ranked with live 24h performance, pool liquidity, 24h volume, Vol/Liq turnover ratio, and buy/sell order-flow pressure.
+- **Cross-DEX Spread Matrix:** Aggregates every active Solana liquidity pool for any SPL token across Raydium, Raydium CLMM, Orca Whirlpool, Meteora DLMM, and PumpSwap — calculating live spread in basis points (`bps`) and highlighting the **Best Buy Venue** vs **Best Sell Venue**. Click any pool row to inspect that pool's OHLCV chart directly.
+- **Interactive Multi-Timeframe OHLCV Chart (`15M / 1H / 4H / 1D`):** Smooth SVG price curve + volume histogram with live crosshair OHLCV readout.
+- **Jupiter 4-Size Slippage Curve Simulator:** Fires parallel live Jupiter quotes across `0.5`, `2`, `10`, and `25 SOL` order sizes to map real execution depth, price impact %, route hops, and split-order guidance before placing a trade.
+- **Live DEX Order Flow & Whale Tape:** Streams recent onchain DEX prints with maker addresses, Solscan transaction links, and a dedicated `Whales (≥ $2.5K)` filter.
+- **Two-Way Execution Desk (`BUY` & `SELL`):** Connects Solana wallets via Privy (`Phantom`, `Solflare`, `Backpack`), reads live SOL & SPL token balances via server-proxied Solana RPC, supports custom slippage tolerances (`0.3% / 0.5% / 1.0%`), shows hop-by-hop Jupiter routes, and signs & broadcasts real Mainnet transactions.
+
+---
+
+## How Coingecko API is used
+
+CoinGecko API is the live market intelligence backbone of `dexa` (implemented in [`src/lib/coingecko.ts`](src/lib/coingecko.ts) with Pro/Analyst → Demo → public fallback, server-side TTL caching, and `Promise.allSettled` null-safety):
+
+1. **Multi-Venue Pool & Spread Engine:** `/onchain/networks/solana/tokens/{address}/pools` fetches all active Solana DEX pools (Raydium, Orca, Meteora, PumpSwap) to compute live cross-DEX spreads in `bps`, Best Buy/Sell venues, aggregate liquidity, 24h volume, Vol/Liq turnover, and per-pool buy/sell pressure.
+2. **Token Metadata & Market Telemetry:** `/onchain/networks/solana/tokens/{address}` supplies token logos, decimals, spot price, 24h change, market cap / FDV, and direct CoinGecko asset links.
+3. **Interactive Multi-Timeframe OHLCV:** `/onchain/networks/solana/pools/{pool_address}/ohlcv/{timeframe}` powers the `15m`, `1h`, `4h`, and `1d` charts and volume histograms (including switching charts by clicking individual DEX pools in the matrix).
+4. **Live Order Flow & Whale Prints:** `/onchain/networks/solana/pools/{pool_address}/trades` feeds the live trade tape and flags whale prints (`≥ $2,500`).
+5. **Solana Trading Radar & Search:** `/onchain/networks/solana/trending_pools`, `/onchain/networks/solana/new_pools`, `/onchain/search/pools`, and `/simple/price?ids=solana&vs_currencies=usd` power live discovery, volume+liquidity-ranked search, and USD valuation.
+
+All CoinGecko data is visibly attributed with the CoinGecko logo and referral link across the Radar, Execution Terminal, and Footer.
+
+---
+
+## How Solana is used
+
+- **Privy Solana Wallet Integration:** Users connect Phantom, Solflare, or Backpack directly on `solana:mainnet` via `@privy-io/react-auth/solana` (`useConnectWallet`, `useWallets`, `useSignAndSendTransaction`).
+- **Onchain Balance Reads (`@solana/web3.js`):** Connected SOL and SPL token balances are read via server-side `/api/balance/[address]` backed by Helius / Solana Mainnet RPC (`getBalance` and `getParsedTokenAccountsByOwner`), keeping RPC credentials strictly server-side.
+- **Live Jupiter Smart Routing & Execution:** `/api/trade/quote` and `/api/trade/swap` simulate live 4-size slippage curves (`0.5 / 2 / 10 / 25 SOL`), compute two-way `BUY` & `SELL` quotes with hop-by-hop routes and custom slippage bps, build Mainnet `VersionedTransaction` payloads, and execute signed swaps with instant Solscan transaction links.
+
+---
+
+## Local Setup
+
+### 1. Clone & install
+
+```bash
+git clone https://github.com/ErpalCommunity/dexa.git
+cd dexa
+npm install --legacy-peer-deps
+```
+
+### 2. Configure environment variables
+
+Copy `.env.example` to `.env.local` and fill in your keys (never commit `.env.local`):
+
+```bash
+cp .env.example .env.local
+```
+
+Required / optional variables (see [`.env.example`](.env.example)):
+- `COINGECKO_API_KEY` — CoinGecko Pro / Analyst API key (optional; uses Pro endpoint when set)
+- `COINGECKO_DEMO_API_KEY` — CoinGecko Demo API key (fallback when Pro key is unset)
+- `SOLANA_RPC_URL` — Server-side Solana Mainnet RPC URL (e.g. Helius; falls back to public mainnet-beta RPC)
+- `NEXT_PUBLIC_PRIVY_APP_ID` — Privy App ID for Solana wallet modal (optional; falls back to injected Phantom/Solflare if omitted)
+
+### 3. Run locally
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Attribution
+
+Market, pool, OHLCV, and onchain trade data provided by [CoinGecko](https://www.coingecko.com/en/api?utm_source=dexa&utm_medium=referral).

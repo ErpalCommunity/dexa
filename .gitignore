@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+build
+.DS_Store
+*.pem
+npm-debug.log*
+.vercel
+.env*
+!.env.example
+*.mp4
+next-env.d.ts

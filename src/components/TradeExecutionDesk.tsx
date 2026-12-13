@@ -1,0 +1,439 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Route,
+  SlidersHorizontal,
+  Wallet,
+  Zap,
+} from "lucide-react";
+import { useDexaWallet } from "@/components/SolanaProvider";
+import { TokenMarketTerminalData, TradeQuoteResult } from "@/lib/types";
+import { formatUsd } from "@/lib/format";
+
+const SOL_MINT = "So11111111111111111111111111111111111111112";
+const SLIPPAGE_OPTIONS = [
+  { label: "0.3%", bps: 30 },
+  { label: "0.5%", bps: 50 },
+  { label: "1.0%", bps: 100 },
+];
+
+interface Props {
+  token: TokenMarketTerminalData;
+}
+
+export function TradeExecutionDesk({ token }: Props) {
+  const { connected, address, connect, signAndSendSwap } = useDexaWallet();
+
+  const isTargetSol = token.address === SOL_MINT;
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [amountStr, setAmountStr] = useState<string>(isTargetSol ? "50" : "0.5");
+  const [slippageBps, setSlippageBps] = useState<number>(50);
+
+  const [solBalance, setSolBalance] = useState<number | null>(null);
+  const [tokenBalance, setTokenBalance] = useState<number | null>(null);
+
+  const [quote, setQuote] = useState<TradeQuoteResult | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const [executing, setExecuting] = useState(false);
+  const [txSig, setTxSig] = useState<string | null>(null);
+  const [execError, setExecError] = useState<string | null>(null);
+
+  // Reset input default when switching tokens
+  useEffect(() => {
+    setSide("buy");
+    setAmountStr(token.address === SOL_MINT ? "50" : "0.5");
+    setTxSig(null);
+    setExecError(null);
+  }, [token.address]);
+
+  // Fetch connected wallet SOL + token balance via server Helius RPC proxy
+  useEffect(() => {
+    if (!connected || !address) {
+      setSolBalance(null);
+      setTokenBalance(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/balance/${encodeURIComponent(address)}?mint=${encodeURIComponent(token.address)}`
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { sol: number; tokenBalance: number | null };
+        if (!cancelled) {
+          setSolBalance(data.sol);
+          setTokenBalance(data.tokenBalance);
+        }
+      } catch {
+        // ignore balance error
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, address, token.address, txSig]);
+
+  // Live debounced Jupiter quote
+  useEffect(() => {
+    const parsed = Number(amountStr);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setQuote(null);
+      setQuoteError(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setQuoteLoading(true);
+      setQuoteError(null);
+      try {
+        const params = new URLSearchParams({
+          side,
+          tokenMint: token.address,
+          decimals: String(token.decimals || 6),
+          amount: String(parsed),
+          slippageBps: String(slippageBps),
+        });
+        const res = await fetch(`/api/trade/quote?${params.toString()}`);
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setQuote(null);
+          setQuoteError(data.error || "No route available for this size.");
+        } else {
+          setQuote(data as TradeQuoteResult);
+        }
+      } catch {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError("Could not reach Jupiter routing engine.");
+        }
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [side, amountStr, slippageBps, token.address, token.decimals]);
+
+  const paySymbol = side === "buy" ? (isTargetSol ? "USDC" : "SOL") : token.symbol;
+  const receiveSymbol = side === "buy" ? token.symbol : isTargetSol ? "USDC" : "SOL";
+
+  const availableBalance =
+    side === "buy"
+      ? isTargetSol
+        ? null
+        : solBalance
+      : isTargetSol
+      ? solBalance
+      : tokenBalance;
+
+  const estimatedPayUsd = (() => {
+    const amt = Number(amountStr);
+    if (!Number.isFinite(amt) || amt <= 0) return null;
+    if (side === "buy") {
+      return isTargetSol ? amt : amt * token.solUsd;
+    }
+    return amt * token.priceUsd;
+  })();
+
+  async function handleExecuteSwap() {
+    if (!connected || !address) {
+      connect();
+      return;
+    }
+    if (!quote?.rawQuote) return;
+
+    setExecuting(true);
+    setExecError(null);
+    setTxSig(null);
+
+    try {
+      const swapRes = await fetch("/api/trade/swap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quoteResponse: quote.rawQuote,
+          userPublicKey: address,
+        }),
+      });
+      const swapData = (await swapRes.json()) as { swapTransaction?: string; error?: string };
+      if (!swapRes.ok || !swapData.swapTransaction) {
+        throw new Error(swapData.error || "Failed to build swap transaction.");
+      }
+
+      const rawBytes = Uint8Array.from(atob(swapData.swapTransaction), (c) => c.charCodeAt(0));
+      const signature = await signAndSendSwap(rawBytes);
+      setTxSig(signature);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Transaction cancelled or failed.";
+      setExecError(msg);
+    } finally {
+      setExecuting(false);
+    }
+  }
+
+  return (
+    <section className="rounded-lg bg-[#0F111A] p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Zap className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
+          <h2 className="text-sm font-bold tracking-tight text-[#F8FAFC]">Execution Desk</h2>
+        </div>
+
+        <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+          <SlidersHorizontal className="ml-1 mr-0.5 h-3 w-3 text-[#8B93A7]" strokeWidth={2.5} />
+          {SLIPPAGE_OPTIONS.map((opt) => (
+            <button
+              key={opt.bps}
+              type="button"
+              onClick={() => setSlippageBps(opt.bps)}
+              className={`h-6 rounded-md px-2 text-[11px] font-bold tabular-nums transition ${
+                slippageBps === opt.bps
+                  ? "bg-[#161926] text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:text-[#F8FAFC]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Buy / Sell Segmented Toggle */}
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-[#07080D] p-1">
+        <button
+          type="button"
+          onClick={() => {
+            setSide("buy");
+            setAmountStr(isTargetSol ? "50" : "0.5");
+            setTxSig(null);
+            setExecError(null);
+          }}
+          className={`h-8 rounded-md text-xs font-bold transition ${
+            side === "buy"
+              ? "bg-[#22C55E] text-[#07080D]"
+              : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
+          }`}
+        >
+          Buy {token.symbol}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSide("sell");
+            setAmountStr(tokenBalance && tokenBalance > 0 ? String(Number((tokenBalance * 0.5).toFixed(4))) : "100");
+            setTxSig(null);
+            setExecError(null);
+          }}
+          className={`h-8 rounded-md text-xs font-bold transition ${
+            side === "sell"
+              ? "bg-[#F43F5E] text-white"
+              : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
+          }`}
+        >
+          Sell {token.symbol}
+        </button>
+      </div>
+
+      {/* Input Amount Box */}
+      <div className="mt-3 rounded-lg bg-[#161926] p-3">
+        <div className="flex items-center justify-between text-[11px] font-bold text-[#8B93A7]">
+          <span>You Pay ({paySymbol})</span>
+          {availableBalance !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                const safeMax =
+                  paySymbol === "SOL"
+                    ? Math.max(0, availableBalance - 0.01)
+                    : availableBalance;
+                setAmountStr(String(Number(safeMax.toFixed(4))));
+              }}
+              className="tabular-nums text-[#818CF8] transition hover:text-white"
+            >
+              Bal: {availableBalance.toLocaleString("en-US", { maximumFractionDigits: 4 })} · Max
+            </button>
+          )}
+        </div>
+
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={amountStr}
+            onChange={(e) => setAmountStr(e.target.value)}
+            placeholder="0.00"
+            className="w-full bg-transparent text-xl font-bold tabular-nums text-[#F8FAFC] outline-none placeholder:text-[#4B5563]"
+          />
+          <span className="shrink-0 rounded-md bg-[#0F111A] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
+            {paySymbol}
+          </span>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold tabular-nums text-[#8B93A7]">
+            {estimatedPayUsd !== null ? `≈ ${formatUsd(estimatedPayUsd)}` : "—"}
+          </span>
+
+          <div className="flex items-center gap-1">
+            {side === "buy" ? (
+              (isTargetSol ? ["25", "100", "250", "500"] : ["0.1", "0.5", "1", "5"]).map(
+                (preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setAmountStr(preset)}
+                    className="rounded bg-[#0F111A] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+                  >
+                    {preset}
+                  </button>
+                )
+              )
+            ) : (
+              [0.25, 0.5, 1].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => {
+                    if (availableBalance && availableBalance > 0) {
+                      const val =
+                        paySymbol === "SOL" && pct === 1
+                          ? Math.max(0, availableBalance - 0.01)
+                          : availableBalance * pct;
+                      setAmountStr(String(Number(val.toFixed(4))));
+                    }
+                  }}
+                  className="rounded bg-[#0F111A] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+                >
+                  {pct * 100}%
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Live Output Quote Box */}
+      <div className="mt-2 rounded-lg bg-[#161926] p-3">
+        <div className="flex items-center justify-between text-[11px] font-bold text-[#8B93A7]">
+          <span>Estimated Receive ({receiveSymbol})</span>
+          {quoteLoading && (
+            <span className="inline-flex items-center gap-1 text-[#818CF8]">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Quoting
+            </span>
+          )}
+        </div>
+
+        <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <span className="text-xl font-bold tabular-nums text-[#F8FAFC]">
+            {quote ? quote.outAmountFormatted : "—"}
+          </span>
+          <span className="shrink-0 rounded-md bg-[#0F111A] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
+            {receiveSymbol}
+          </span>
+        </div>
+
+        {/* Route Hops & Price Impact */}
+        {quote && (
+          <div className="mt-2.5 space-y-1.5 pt-2 text-[11px] font-bold">
+            <div className="flex items-center justify-between text-[#8B93A7]">
+              <span className="inline-flex items-center gap-1">
+                <Route className="h-3 w-3 text-[#818CF8]" strokeWidth={2.5} />
+                Smart Route
+              </span>
+              <span className="max-w-[190px] truncate text-[#CBD5E1]">
+                {quote.routeHops.join(" → ")}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[#8B93A7]">
+              <span>Price Impact</span>
+              <span
+                className={`tabular-nums ${
+                  quote.priceImpactPct <= 0.5
+                    ? "text-[#22C55E]"
+                    : quote.priceImpactPct <= 2
+                    ? "text-[#F59E0B]"
+                    : "text-[#F43F5E]"
+                }`}
+              >
+                {quote.priceImpactPct < 0.01 ? "<0.01%" : `${quote.priceImpactPct.toFixed(2)}%`}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {quoteError && (
+          <p className="mt-2 text-[11px] font-bold text-[#F43F5E]">{quoteError}</p>
+        )}
+      </div>
+
+      {/* Primary Action Button */}
+      <button
+        type="button"
+        disabled={connected && (executing || quoteLoading || !quote)}
+        onClick={handleExecuteSwap}
+        className={`mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-bold tracking-tight transition disabled:opacity-45 ${
+          !connected
+            ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
+            : side === "buy"
+            ? "bg-[#22C55E] text-[#07080D] hover:bg-[#16A34A]"
+            : "bg-[#F43F5E] text-white hover:bg-[#E11D48]"
+        }`}
+      >
+        {!connected ? (
+          <>
+            <Wallet className="h-4 w-4" strokeWidth={2.5} />
+            Connect Wallet to Trade
+          </>
+        ) : executing ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.5} />
+            Awaiting Wallet Signature…
+          </>
+        ) : (
+          <>
+            <span>
+              {side === "buy" ? `Buy ${token.symbol}` : `Sell ${token.symbol}`} via Jupiter
+            </span>
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.5} />
+          </>
+        )}
+      </button>
+
+      {execError && (
+        <div className="mt-2.5 rounded-md bg-[#F43F5E]/15 px-3 py-2 text-[11px] font-bold text-[#FDA4AF]">
+          {execError}
+        </div>
+      )}
+
+      {txSig && (
+        <a
+          href={`https://solscan.io/tx/${txSig}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2.5 flex items-center justify-between gap-2 rounded-md bg-[#22C55E]/15 px-3 py-2 text-[11px] font-bold text-[#86EFAC] transition hover:bg-[#22C55E]/25"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.5} />
+            Swap submitted on Solana Mainnet
+          </span>
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
+        </a>
+      )}
+    </section>
+  );
+}

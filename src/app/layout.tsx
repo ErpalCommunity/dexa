@@ -15,7 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#07080D] text-[#F8FAFC] antialiased selection:bg-[#6366F1]/30 selection:text-white">
+      <body className="min-h-screen bg-[#060710] text-[#F8FAFC] antialiased selection:bg-[#6366F1]/30 selection:text-white">
         <SolanaProvider>{children}</SolanaProvider>
       </body>
     </html>

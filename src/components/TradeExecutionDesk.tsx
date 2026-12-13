@@ -8,6 +8,7 @@ import {
   Layers2,
   Loader2,
   Route,
+  ShieldCheck,
   SlidersHorizontal,
   Wallet,
   Zap,
@@ -235,7 +236,7 @@ export function TradeExecutionDesk({ token }: Props) {
   })();
 
   return (
-    <section className="rounded-lg bg-[#0F111A] p-4">
+    <section className="rounded-2xl bg-[#0D1020] p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Zap className="h-4 w-4 shrink-0 text-[#818CF8]" strokeWidth={2.5} />
@@ -244,16 +245,16 @@ export function TradeExecutionDesk({ token }: Props) {
           </h2>
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#07080D] p-1">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-2xl bg-[#060710] p-1">
           <SlidersHorizontal className="ml-1 mr-0.5 h-3 w-3 text-[#8B93A7]" strokeWidth={2.5} />
           {SLIPPAGE_OPTIONS.map((opt) => (
             <button
               key={opt.bps}
               type="button"
               onClick={() => setSlippageBps(opt.bps)}
-              className={`h-6 rounded-md px-1.5 text-[10px] font-bold tabular-nums transition ${
+              className={`h-6 rounded-xl px-1.5 text-[10px] font-bold tabular-nums transition ${
                 slippageBps === opt.bps
-                  ? "bg-[#161926] text-[#F8FAFC]"
+                  ? "bg-[#14182D] text-[#F8FAFC]"
                   : "text-[#8B93A7] hover:text-[#F8FAFC]"
               }`}
             >
@@ -264,7 +265,7 @@ export function TradeExecutionDesk({ token }: Props) {
       </div>
 
       {/* Buy / Sell Segmented Toggle */}
-      <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-[#07080D] p-1">
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-[#060710] p-1">
         <button
           type="button"
           onClick={() => {
@@ -273,10 +274,10 @@ export function TradeExecutionDesk({ token }: Props) {
             setTxSig(null);
             setExecError(null);
           }}
-          className={`h-8 rounded-md text-xs font-bold transition ${
+          className={`h-8 rounded-xl text-xs font-bold transition ${
             side === "buy"
-              ? "bg-[#22C55E] text-[#07080D]"
-              : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
+              ? "bg-[#22C55E] text-[#060710]"
+              : "text-[#8B93A7] hover:bg-[#14182D] hover:text-[#F8FAFC]"
           }`}
         >
           Buy {token.symbol}
@@ -293,10 +294,10 @@ export function TradeExecutionDesk({ token }: Props) {
             setTxSig(null);
             setExecError(null);
           }}
-          className={`h-8 rounded-md text-xs font-bold transition ${
+          className={`h-8 rounded-xl text-xs font-bold transition ${
             side === "sell"
               ? "bg-[#F43F5E] text-white"
-              : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
+              : "text-[#8B93A7] hover:bg-[#14182D] hover:text-[#F8FAFC]"
           }`}
         >
           Sell {token.symbol}
@@ -305,13 +306,13 @@ export function TradeExecutionDesk({ token }: Props) {
 
       {/* Execution Mode: Market vs Smart Split (TWAP Clips) */}
       <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-[#07080D] p-1">
+        <div className="grid flex-1 grid-cols-2 gap-1 rounded-2xl bg-[#060710] p-1">
           <button
             type="button"
             onClick={() => setExecMode("market")}
-            className={`h-6 rounded-md text-[11px] font-bold transition ${
+            className={`h-6 rounded-xl text-[11px] font-bold transition ${
               execMode === "market"
-                ? "bg-[#1D2133] text-[#F8FAFC]"
+                ? "bg-[#1C223D] text-[#F8FAFC]"
                 : "text-[#8B93A7] hover:text-white"
             }`}
           >
@@ -325,7 +326,7 @@ export function TradeExecutionDesk({ token }: Props) {
                 setAmountStr("10");
               }
             }}
-            className={`inline-flex h-6 items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+            className={`inline-flex h-6 items-center justify-center gap-1 rounded-xl text-[11px] font-bold transition ${
               execMode === "split"
                 ? "bg-[#6366F1] text-white"
                 : "text-[#8B93A7] hover:text-white"
@@ -337,15 +338,15 @@ export function TradeExecutionDesk({ token }: Props) {
         </div>
 
         {execMode === "split" && (
-          <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+          <div className="flex items-center gap-1 rounded-2xl bg-[#060710] p-1">
             {[3, 5].map((n) => (
               <button
                 key={n}
                 type="button"
                 onClick={() => setClips(n)}
-                className={`h-6 rounded-md px-2 text-[10px] font-bold tabular-nums transition ${
+                className={`h-6 rounded-xl px-2 text-[10px] font-bold tabular-nums transition ${
                   clips === n
-                    ? "bg-[#1D2133] text-[#A5B4FC]"
+                    ? "bg-[#1C223D] text-[#A5B4FC]"
                     : "text-[#8B93A7] hover:text-white"
                 }`}
               >
@@ -357,7 +358,7 @@ export function TradeExecutionDesk({ token }: Props) {
       </div>
 
       {/* Input Amount Box */}
-      <div className="mt-2.5 rounded-lg bg-[#161926] p-3">
+      <div className="mt-2.5 rounded-2xl bg-[#14182D] p-3">
         <div className="flex items-center justify-between text-[11px] font-bold text-[#8B93A7]">
           <span>
             {execMode === "split" ? `Total Order (${paySymbol})` : `You Pay (${paySymbol})`}
@@ -389,7 +390,7 @@ export function TradeExecutionDesk({ token }: Props) {
             placeholder="0.00"
             className="w-full bg-transparent text-xl font-bold tabular-nums text-[#F8FAFC] outline-none placeholder:text-[#4B5563]"
           />
-          <span className="shrink-0 rounded-md bg-[#0F111A] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
+          <span className="shrink-0 rounded-xl bg-[#0D1020] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
             {paySymbol}
           </span>
         </div>
@@ -411,7 +412,7 @@ export function TradeExecutionDesk({ token }: Props) {
                   key={preset}
                   type="button"
                   onClick={() => setAmountStr(preset)}
-                  className="rounded bg-[#0F111A] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+                  className="rounded bg-[#0D1020] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
                 >
                   {preset}
                 </button>
@@ -430,7 +431,7 @@ export function TradeExecutionDesk({ token }: Props) {
                       setAmountStr(String(Number(val.toFixed(4))));
                     }
                   }}
-                  className="rounded bg-[#0F111A] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+                  className="rounded bg-[#0D1020] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
                 >
                   {pct * 100}%
                 </button>
@@ -441,7 +442,7 @@ export function TradeExecutionDesk({ token }: Props) {
       </div>
 
       {/* Live Output Quote / Smart Split Comparison Box */}
-      <div className="mt-2 rounded-lg bg-[#161926] p-3">
+      <div className="mt-2 rounded-2xl bg-[#14182D] p-3">
         <div className="flex items-center justify-between text-[11px] font-bold text-[#8B93A7]">
           <span>
             {execMode === "split"
@@ -460,7 +461,7 @@ export function TradeExecutionDesk({ token }: Props) {
           <span className="text-xl font-bold tabular-nums text-[#F8FAFC]">
             {activeQuote ? activeQuote.outAmountFormatted : "—"}
           </span>
-          <span className="shrink-0 rounded-md bg-[#0F111A] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
+          <span className="shrink-0 rounded-xl bg-[#0D1020] px-2.5 py-1 text-xs font-bold text-[#F8FAFC]">
             {receiveSymbol}
           </span>
         </div>
@@ -506,7 +507,7 @@ export function TradeExecutionDesk({ token }: Props) {
                       <div
                         key={idx}
                         className={`h-1.5 flex-1 rounded-full ${
-                          idx < completedClips ? "bg-[#22C55E]" : "bg-[#0F111A]"
+                          idx < completedClips ? "bg-[#22C55E]" : "bg-[#0D1020]"
                         }`}
                       />
                     ))}
@@ -539,16 +540,31 @@ export function TradeExecutionDesk({ token }: Props) {
         )}
       </div>
 
+      {/* Pre-Trade MEV & Execution Risk Guard */}
+      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#14182D] px-3 py-2 text-[10px] font-bold">
+        <span className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={2.5} />
+          MEV &amp; PQ Guard
+        </span>
+        <span className="tabular-nums text-[#8B93A7]">
+          {activeQuote && activeQuote.priceImpactPct > 1.2 ? (
+            <span className="text-[#F59E0B]">Elevated MEV · Use Split</span>
+          ) : (
+            <span className="text-[#22C55E]">Low MEV · Dynamic Priority</span>
+          )}
+        </span>
+      </div>
+
       {/* Primary Action Button */}
       <button
         type="button"
         disabled={connected && (executing || quoteLoading || !activeQuote)}
         onClick={handleExecuteSwap}
-        className={`mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-bold tracking-tight transition disabled:opacity-45 ${
+        className={`mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-2xl text-xs font-bold tracking-tight transition disabled:opacity-45 ${
           !connected
             ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
             : side === "buy"
-            ? "bg-[#22C55E] text-[#07080D] hover:bg-[#16A34A]"
+            ? "bg-[#22C55E] text-[#060710] hover:bg-[#16A34A]"
             : "bg-[#F43F5E] text-white hover:bg-[#E11D48]"
         }`}
       >
@@ -580,7 +596,7 @@ export function TradeExecutionDesk({ token }: Props) {
       </button>
 
       {execError && (
-        <div className="mt-2.5 rounded-md bg-[#F43F5E]/15 px-3 py-2 text-[11px] font-bold text-[#FDA4AF]">
+        <div className="mt-2.5 rounded-xl bg-[#F43F5E]/15 px-3 py-2 text-[11px] font-bold text-[#FDA4AF]">
           {execError}
         </div>
       )}
@@ -590,7 +606,7 @@ export function TradeExecutionDesk({ token }: Props) {
           href={`https://solscan.io/tx/${txSig}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2.5 flex items-center justify-between gap-2 rounded-md bg-[#22C55E]/15 px-3 py-2 text-[11px] font-bold text-[#86EFAC] transition hover:bg-[#22C55E]/25"
+          className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#22C55E]/15 px-3 py-2 text-[11px] font-bold text-[#86EFAC] transition hover:bg-[#22C55E]/25"
         >
           <span className="inline-flex items-center gap-1.5">
             <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.5} />

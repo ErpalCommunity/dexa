@@ -10,7 +10,9 @@ import {
   Calculator,
   Check,
   Copy,
+  Droplets,
   Flame,
+  FlaskConical,
   Layers,
   Loader2,
   Radio,
@@ -28,6 +30,8 @@ import { SlippageCurveCard } from "@/components/SlippageCurveCard";
 import { LiveTradeTape } from "@/components/LiveTradeTape";
 import { TradeExecutionDesk } from "@/components/TradeExecutionDesk";
 import { ArbitrageCalculator } from "@/components/ArbitrageCalculator";
+import { StrategyBacktester } from "@/components/StrategyBacktester";
+import { LpYieldPlanner } from "@/components/LpYieldPlanner";
 import {
   DexPoolQuote,
   OhlcvCandle,
@@ -57,7 +61,7 @@ function TokenAvatar({
     return (
       <span
         style={{ width: size, height: size }}
-        className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#1D2133] text-[10px] font-bold text-[#A5B4FC]"
+        className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#1C223D] text-[10px] font-bold text-[#A5B4FC]"
       >
         {symbol.slice(0, 2).toUpperCase()}
       </span>
@@ -72,7 +76,7 @@ function TokenAvatar({
       height={size}
       onError={() => setFailed(true)}
       style={{ width: size, height: size }}
-      className="shrink-0 rounded-full bg-[#161926] object-cover"
+      className="shrink-0 rounded-full bg-[#14182D] object-cover"
     />
   );
 }
@@ -82,7 +86,7 @@ export function DexaTerminal() {
   const requestedMint = searchParams.get("mint")?.trim() || null;
 
   const [scannerTab, setScannerTab] = useState<"spreads" | "trending" | "new">("spreads");
-  const [bottomTab, setBottomTab] = useState<"venues" | "arb" | "flow">("venues");
+  const [bottomTab, setBottomTab] = useState<"venues" | "arb" | "backtest" | "lp" | "flow">("venues");
   const [mobilePane, setMobilePane] = useState<"chart" | "scanner" | "trade">("chart");
 
   const [solUsd, setSolUsd] = useState<number | null>(null);
@@ -321,7 +325,7 @@ export function DexaTerminal() {
   return (
     <div className="flex min-h-screen flex-col">
       {/* Pro Terminal Top Execution Bar (Exact h-8 Control Symmetry) */}
-      <header className="sticky top-0 z-30 bg-[#07080D]/92 backdrop-blur-md">
+      <header className="sticky top-0 z-30 bg-[#060710]/92 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3">
           {/* Left: Brand + Inline Command Search */}
           <div className="flex min-w-0 items-center gap-3">
@@ -348,7 +352,7 @@ export function DexaTerminal() {
                   }}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search token or mint..."
-                  className="h-8 w-full rounded-lg bg-[#0F111A] pl-8 pr-7 text-xs font-bold text-[#F8FAFC] outline-none transition placeholder:font-medium placeholder:text-[#64748B] focus:bg-[#161926]"
+                  className="h-8 w-full rounded-2xl bg-[#0D1020] pl-8 pr-7 text-xs font-bold text-[#F8FAFC] outline-none transition placeholder:font-medium placeholder:text-[#64748B] focus:bg-[#14182D]"
                 />
                 {searchLoading ? (
                   <Loader2
@@ -372,7 +376,7 @@ export function DexaTerminal() {
               </form>
 
               {searchOpen && searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-9 z-50 max-h-80 w-72 overflow-y-auto rounded-lg bg-[#0F111A] p-1.5 shadow-2xl sm:w-80">
+                <div className="absolute left-0 right-0 top-9 z-50 max-h-80 w-72 overflow-y-auto rounded-2xl bg-[#0D1020] p-1.5 shadow-2xl sm:w-80">
                   {searchResults.map((item) => (
                     <button
                       key={item.address}
@@ -382,7 +386,7 @@ export function DexaTerminal() {
                         setMobilePane("chart");
                         openMarket(item.address);
                       }}
-                      className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-[#161926]"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left transition hover:bg-[#14182D]"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <TokenAvatar src={item.imageUrl} symbol={item.symbol} size={22} />
@@ -444,13 +448,13 @@ export function DexaTerminal() {
               </div>
 
               <div className="flex items-center gap-2 text-[11px] font-bold">
-                <span className="rounded-md bg-[#6366F1]/20 px-2 py-1 text-[#A5B4FC]">
+                <span className="rounded-xl bg-[#6366F1]/20 px-2 py-1 text-[#A5B4FC]">
                   Spread {market.spread.spreadBps} bps
                 </span>
-                <span className="rounded-md bg-[#0F111A] px-2 py-1 text-[#CBD5E1]">
+                <span className="rounded-xl bg-[#0D1020] px-2 py-1 text-[#CBD5E1]">
                   Liq {formatUsd(market.spread.totalLiquidityUsd)}
                 </span>
-                <span className="hidden rounded-md bg-[#0F111A] px-2 py-1 text-[#CBD5E1] xl:inline-flex">
+                <span className="hidden rounded-xl bg-[#0D1020] px-2 py-1 text-[#CBD5E1] xl:inline-flex">
                   24h Vol {formatUsd(market.spread.totalVolume24hUsd)}
                 </span>
               </div>
@@ -463,7 +467,7 @@ export function DexaTerminal() {
               <button
                 type="button"
                 onClick={() => openMarket("So11111111111111111111111111111111111111112")}
-                className="hidden h-8 items-center gap-1.5 rounded-lg bg-[#0F111A] px-2.5 text-xs font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#161926] hover:text-white md:inline-flex"
+                className="hidden h-8 items-center gap-1.5 rounded-2xl bg-[#0D1020] px-2.5 text-xs font-bold tabular-nums text-[#CBD5E1] transition hover:bg-[#14182D] hover:text-white md:inline-flex"
                 title="Live SOL price via CoinGecko"
               >
                 <img
@@ -486,11 +490,11 @@ export function DexaTerminal() {
 
       {/* Mobile / Tablet Pane Switcher */}
       <div className="mx-auto flex w-full max-w-[1440px] px-3 pt-2 xl:hidden">
-        <div className="grid h-8 w-full grid-cols-3 gap-1 rounded-lg bg-[#0F111A] p-1">
+        <div className="grid h-8 w-full grid-cols-3 gap-1 rounded-2xl bg-[#0D1020] p-1">
           <button
             type="button"
             onClick={() => setMobilePane("scanner")}
-            className={`rounded-md text-xs font-bold transition ${
+            className={`rounded-xl text-xs font-bold transition ${
               mobilePane === "scanner" ? "bg-[#6366F1] text-white" : "text-[#8B93A7]"
             }`}
           >
@@ -499,7 +503,7 @@ export function DexaTerminal() {
           <button
             type="button"
             onClick={() => setMobilePane("chart")}
-            className={`rounded-md text-xs font-bold transition ${
+            className={`rounded-xl text-xs font-bold transition ${
               mobilePane === "chart" ? "bg-[#6366F1] text-white" : "text-[#8B93A7]"
             }`}
           >
@@ -508,7 +512,7 @@ export function DexaTerminal() {
           <button
             type="button"
             onClick={() => setMobilePane("trade")}
-            className={`rounded-md text-xs font-bold transition ${
+            className={`rounded-xl text-xs font-bold transition ${
               mobilePane === "trade" ? "bg-[#6366F1] text-white" : "text-[#8B93A7]"
             }`}
           >
@@ -521,7 +525,7 @@ export function DexaTerminal() {
       <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-3 px-3 pb-6 pt-3 xl:grid-cols-12">
         {/* LEFT PANE (xl:col-span-3): Live Cross-DEX Arbitrage & Spread Scanner */}
         <aside
-          className={`flex flex-col rounded-lg bg-[#0F111A] p-3 xl:col-span-3 xl:flex ${
+          className={`flex flex-col rounded-2xl bg-[#0D1020] p-3 xl:col-span-3 xl:flex ${
             mobilePane === "scanner" ? "flex" : "hidden"
           }`}
         >
@@ -540,10 +544,10 @@ export function DexaTerminal() {
                     prev === 0 ? 50 : prev === 50 ? 75 : prev === 75 ? 100 : 0
                   )
                 }
-                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[10px] font-bold tabular-nums transition ${
+                className={`inline-flex h-7 items-center gap-1 rounded-xl px-2 text-[10px] font-bold tabular-nums transition ${
                   alertBps > 0
                     ? "bg-[#6366F1]/25 text-[#A5B4FC]"
-                    : "bg-[#161926] text-[#8B93A7] hover:text-white"
+                    : "bg-[#14182D] text-[#8B93A7] hover:text-white"
                 }`}
                 title="Cycle live spread alert threshold (Off / 50 / 75 / 100 bps)"
               >
@@ -554,7 +558,7 @@ export function DexaTerminal() {
                 type="button"
                 onClick={() => loadScanner(false)}
                 disabled={scannerLoading}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#161926] text-[#8B93A7] transition hover:bg-[#1D2133] hover:text-white"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#14182D] text-[#8B93A7] transition hover:bg-[#1C223D] hover:text-white"
                 title="Rescan all Solana DEX spreads"
               >
                 <RefreshCw
@@ -566,11 +570,11 @@ export function DexaTerminal() {
           </div>
 
           {/* Scanner Mode Tabs */}
-          <div className="mt-2.5 grid h-8 grid-cols-3 gap-1 rounded-lg bg-[#07080D] p-1">
+          <div className="mt-2.5 grid h-8 grid-cols-3 gap-1 rounded-2xl bg-[#060710] p-1">
             <button
               type="button"
               onClick={() => setScannerTab("spreads")}
-              className={`inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+              className={`inline-flex items-center justify-center gap-1 rounded-xl text-[11px] font-bold transition ${
                 scannerTab === "spreads"
                   ? "bg-[#6366F1] text-white"
                   : "text-[#8B93A7] hover:text-white"
@@ -582,7 +586,7 @@ export function DexaTerminal() {
             <button
               type="button"
               onClick={() => setScannerTab("trending")}
-              className={`inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+              className={`inline-flex items-center justify-center gap-1 rounded-xl text-[11px] font-bold transition ${
                 scannerTab === "trending"
                   ? "bg-[#6366F1] text-white"
                   : "text-[#8B93A7] hover:text-white"
@@ -594,7 +598,7 @@ export function DexaTerminal() {
             <button
               type="button"
               onClick={() => setScannerTab("new")}
-              className={`inline-flex items-center justify-center gap-1 rounded-md text-[11px] font-bold transition ${
+              className={`inline-flex items-center justify-center gap-1 rounded-xl text-[11px] font-bold transition ${
                 scannerTab === "new"
                   ? "bg-[#6366F1] text-white"
                   : "text-[#8B93A7] hover:text-white"
@@ -609,7 +613,7 @@ export function DexaTerminal() {
           <div className="mt-2.5 flex-1 space-y-1.5 overflow-y-auto pr-0.5 tabular-nums xl:max-h-[760px]">
             {scannerLoading && spreads.length === 0 ? (
               Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="h-14 animate-pulse rounded-md bg-[#161926]" />
+                <div key={i} className="h-14 animate-pulse rounded-xl bg-[#14182D]" />
               ))
             ) : scannerTab === "spreads" ? (
               spreads.map((item) => {
@@ -623,8 +627,8 @@ export function DexaTerminal() {
                       setMobilePane("chart");
                       openMarket(item.address);
                     }}
-                    className={`w-full rounded-md px-2.5 py-2 text-left transition ${
-                      isSelected ? "bg-[#1B1F32]" : "bg-[#161926]/55 hover:bg-[#161926]"
+                    className={`w-full rounded-xl px-2.5 py-2 text-left transition ${
+                      isSelected ? "bg-[#1B2140]" : "bg-[#14182D]/55 hover:bg-[#14182D]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -639,7 +643,7 @@ export function DexaTerminal() {
                               className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                 isHotSpread
                                   ? "bg-[#6366F1]/25 text-[#A5B4FC]"
-                                  : "bg-[#0F111A] text-[#CBD5E1]"
+                                  : "bg-[#0D1020] text-[#CBD5E1]"
                               }`}
                             >
                               {item.spreadBps} bps
@@ -674,8 +678,8 @@ export function DexaTerminal() {
                       setMobilePane("chart");
                       openMarket(row.address);
                     }}
-                    className={`w-full rounded-md px-2.5 py-2 text-left transition ${
-                      isSelected ? "bg-[#1B1F32]" : "bg-[#161926]/55 hover:bg-[#161926]"
+                    className={`w-full rounded-xl px-2.5 py-2 text-left transition ${
+                      isSelected ? "bg-[#1B2140]" : "bg-[#14182D]/55 hover:bg-[#14182D]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -686,7 +690,7 @@ export function DexaTerminal() {
                             <span className="truncate text-xs font-bold text-[#F8FAFC]">
                               {row.symbol}
                             </span>
-                            <span className="rounded bg-[#0F111A] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
+                            <span className="rounded bg-[#0D1020] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
                               {row.dex}
                             </span>
                           </div>
@@ -728,32 +732,32 @@ export function DexaTerminal() {
           }`}
         >
           {marketLoading && !market ? (
-            <div className="flex h-[460px] flex-col items-center justify-center gap-2.5 rounded-lg bg-[#0F111A]">
+            <div className="flex h-[460px] flex-col items-center justify-center gap-2.5 rounded-2xl bg-[#0D1020]">
               <Loader2 className="h-6 w-6 animate-spin text-[#818CF8]" strokeWidth={2.5} />
               <p className="text-xs font-bold text-[#8B93A7]">
                 Loading TradingView candlesticks &amp; multi-DEX liquidity pools…
               </p>
             </div>
           ) : marketError && !market ? (
-            <div className="rounded-lg bg-[#0F111A] p-8 text-center">
+            <div className="rounded-2xl bg-[#0D1020] p-8 text-center">
               <p className="text-sm font-bold text-[#FDA4AF]">{marketError}</p>
             </div>
           ) : market ? (
             <>
               {/* Compact Pair Identity Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#0F111A] px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#0D1020] px-3.5 py-2.5">
                 <div className="flex items-center gap-2.5">
                   <TokenAvatar src={market.imageUrl} symbol={market.symbol} size={30} />
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-bold text-[#F8FAFC]">{market.name}</span>
-                      <span className="rounded bg-[#161926] px-1.5 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
+                      <span className="rounded bg-[#14182D] px-1.5 py-0.5 text-[11px] font-bold text-[#A5B4FC]">
                         {market.symbol}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopyAddress(market.address)}
-                        className="inline-flex items-center gap-1 rounded bg-[#161926] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#8B93A7] transition hover:text-white"
+                        className="inline-flex items-center gap-1 rounded bg-[#14182D] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#8B93A7] transition hover:text-white"
                       >
                         {formatShortAddr(market.address)}
                         {copied ? (
@@ -766,7 +770,7 @@ export function DexaTerminal() {
                         href={market.coingeckoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 rounded bg-[#161926] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7] transition hover:text-white"
+                        className="inline-flex items-center gap-0.5 rounded bg-[#14182D] px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7] transition hover:text-white"
                       >
                         CoinGecko
                         <ArrowUpRight className="h-2.5 w-2.5" strokeWidth={2.5} />
@@ -800,7 +804,7 @@ export function DexaTerminal() {
               {/* TradingView Pro Candlestick Terminal (+ Optional 2x Split DEX Comparison) */}
               <div className="relative">
                 {marketLoading && (
-                  <div className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md bg-[#161926] px-2 py-1 text-[10px] font-bold text-[#A5B4FC]">
+                  <div className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-xl bg-[#14182D] px-2 py-1 text-[10px] font-bold text-[#A5B4FC]">
                     <Loader2 className="h-3 w-3 animate-spin" />
                     Syncing
                   </div>
@@ -832,13 +836,13 @@ export function DexaTerminal() {
                 </div>
               </div>
 
-              {/* Bottom Tabbed Intelligence Deck (Venues / Arb Simulator / Live Order Flow) */}
-              <div className="space-y-2">
-                <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-[#0F111A] p-1">
+              {/* Bottom Tabbed Intelligence Deck (Venues / Arb / Backtest / LP Planner / Order Flow) */}
+              <div className="space-y-2.5">
+                <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#0D1020] p-1">
                   <button
                     type="button"
                     onClick={() => setBottomTab("venues")}
-                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
                       bottomTab === "venues"
                         ? "bg-[#6366F1] text-white"
                         : "text-[#8B93A7] hover:text-white"
@@ -850,26 +854,50 @@ export function DexaTerminal() {
                   <button
                     type="button"
                     onClick={() => setBottomTab("arb")}
-                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
                       bottomTab === "arb"
                         ? "bg-[#6366F1] text-white"
                         : "text-[#8B93A7] hover:text-white"
                     }`}
                   >
                     <Calculator className="h-3.5 w-3.5" strokeWidth={2.5} />
-                    Arb Simulator
+                    Arb
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("backtest")}
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+                      bottomTab === "backtest"
+                        ? "bg-[#6366F1] text-white"
+                        : "text-[#8B93A7] hover:text-white"
+                    }`}
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    Backtest
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("lp")}
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+                      bottomTab === "lp"
+                        ? "bg-[#6366F1] text-white"
+                        : "text-[#8B93A7] hover:text-white"
+                    }`}
+                  >
+                    <Droplets className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    LP Planner
                   </button>
                   <button
                     type="button"
                     onClick={() => setBottomTab("flow")}
-                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition ${
+                    className={`inline-flex h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
                       bottomTab === "flow"
                         ? "bg-[#6366F1] text-white"
                         : "text-[#8B93A7] hover:text-white"
                     }`}
                   >
                     <Radio className="h-3.5 w-3.5" strokeWidth={2.5} />
-                    Order Flow ({market.trades.length}
+                    Flow ({market.trades.length}
                     {whaleCount > 0 ? ` · ${whaleCount}W` : ""})
                   </button>
                 </div>
@@ -884,6 +912,17 @@ export function DexaTerminal() {
                 )}
 
                 {bottomTab === "arb" && <ArbitrageCalculator token={market} />}
+
+                {bottomTab === "backtest" && (
+                  <StrategyBacktester candles={poolCandles} symbol={market.symbol} />
+                )}
+
+                {bottomTab === "lp" && (
+                  <LpYieldPlanner
+                    pool={selectedPool ?? market.pools[0] ?? null}
+                    symbol={market.symbol}
+                  />
+                )}
 
                 {bottomTab === "flow" && <LiveTradeTape trades={market.trades} />}
               </div>
@@ -904,8 +943,8 @@ export function DexaTerminal() {
             </>
           ) : (
             <div className="space-y-3">
-              <div className="h-80 animate-pulse rounded-lg bg-[#0F111A]" />
-              <div className="h-56 animate-pulse rounded-lg bg-[#0F111A]" />
+              <div className="h-80 animate-pulse rounded-2xl bg-[#0D1020]" />
+              <div className="h-56 animate-pulse rounded-2xl bg-[#0D1020]" />
             </div>
           )}
         </aside>
@@ -913,7 +952,7 @@ export function DexaTerminal() {
 
       {/* Live Spread Alert Toast */}
       {alertBanner && alertBps > 0 && (
-        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-3 rounded-lg bg-[#161926] px-3.5 py-2.5 shadow-2xl">
+        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-3 rounded-2xl bg-[#14182D] px-3.5 py-2.5 shadow-2xl">
           <span className="h-2 w-2 shrink-0 rounded-full bg-[#22C55E]" />
           <div className="text-xs tabular-nums">
             <div className="font-bold text-[#F8FAFC]">
@@ -931,7 +970,7 @@ export function DexaTerminal() {
               setAlertBanner(null);
               openMarket(target);
             }}
-            className="h-7 rounded-md bg-[#6366F1] px-2.5 text-[11px] font-bold text-white transition hover:bg-[#5558E6]"
+            className="h-7 rounded-xl bg-[#6366F1] px-2.5 text-[11px] font-bold text-white transition hover:bg-[#5558E6]"
           >
             Trade
           </button>

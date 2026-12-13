@@ -26,7 +26,7 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
   const netEdgeUsd = grossEdgeUsd - estFeesAndSlippageUsd;
 
   return (
-    <section className="rounded-lg bg-[#0F111A] p-4">
+    <section className="rounded-2xl bg-[#0D1020] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Calculator className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
@@ -35,16 +35,16 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
           </h2>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+        <div className="flex items-center gap-1 rounded-2xl bg-[#060710] p-1">
           {NOTIONAL_PRESETS.map((amt) => (
             <button
               key={amt}
               type="button"
               onClick={() => setNotionalUsd(amt)}
-              className={`h-6 rounded-md px-2 text-[11px] font-bold tabular-nums transition ${
+              className={`h-6 rounded-xl px-2 text-[11px] font-bold tabular-nums transition ${
                 notionalUsd === amt
                   ? "bg-[#6366F1] text-white"
-                  : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:bg-[#14182D] hover:text-[#F8FAFC]"
               }`}
             >
               ${amt / 1000}K
@@ -57,7 +57,7 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
         <div className="mt-3 space-y-2.5 tabular-nums">
           {/* Route Legs */}
           <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-11">
-            <div className="rounded-md bg-[#161926] p-3 sm:col-span-5">
+            <div className="rounded-xl bg-[#14182D] p-3 sm:col-span-5">
               <div className="text-[10px] font-bold text-[#22C55E]">LEG 1 · BUY CHEAPEST</div>
               <div className="mt-1 flex items-baseline justify-between">
                 <span className="text-xs font-bold text-[#F8FAFC]">{bestBuy.dex}</span>
@@ -74,7 +74,7 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
               <ArrowRight className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
             </div>
 
-            <div className="rounded-md bg-[#161926] p-3 sm:col-span-5">
+            <div className="rounded-xl bg-[#14182D] p-3 sm:col-span-5">
               <div className="text-[10px] font-bold text-[#A5B4FC]">LEG 2 · SELL HIGHEST</div>
               <div className="mt-1 flex items-baseline justify-between">
                 <span className="text-xs font-bold text-[#F8FAFC]">{bestSell.dex}</span>
@@ -90,7 +90,7 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
 
           {/* PnL Breakdown */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-md bg-[#161926] px-3 py-2">
+            <div className="rounded-xl bg-[#14182D] px-3 py-2">
               <div className="text-[10px] font-bold text-[#8B93A7]">Gross Spread Edge</div>
               <div className="mt-0.5 text-sm font-bold text-[#F8FAFC]">
                 +{formatUsd(grossEdgeUsd)}
@@ -100,7 +100,7 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
               </div>
             </div>
 
-            <div className="rounded-md bg-[#161926] px-3 py-2">
+            <div className="rounded-xl bg-[#14182D] px-3 py-2">
               <div className="text-[10px] font-bold text-[#8B93A7]">Est. Slippage + Fees</div>
               <div className="mt-0.5 text-sm font-bold text-[#F59E0B]">
                 -{formatUsd(estFeesAndSlippageUsd)}
@@ -110,7 +110,7 @@ export function ArbitrageCalculator({ token }: { token: TokenMarketTerminalData 
               </div>
             </div>
 
-            <div className="rounded-md bg-[#161926] px-3 py-2">
+            <div className="rounded-xl bg-[#14182D] px-3 py-2">
               <div className="text-[10px] font-bold text-[#8B93A7]">Net Capturable Edge</div>
               <div
                 className={`mt-0.5 text-sm font-bold ${

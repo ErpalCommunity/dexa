@@ -25,7 +25,7 @@ export function SlippageCurveCard({ points, symbol }: Props) {
       : `Thin depth at size — ${largest.sizeSol} SOL moves price ${largest.priceImpactPct.toFixed(2)}%. Split into smaller clips.`;
 
   return (
-    <section className="rounded-lg bg-[#0F111A] p-4">
+    <section className="rounded-2xl bg-[#0D1020] p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Gauge className="h-4 w-4 shrink-0 text-[#818CF8]" strokeWidth={2.5} />
@@ -33,7 +33,7 @@ export function SlippageCurveCard({ points, symbol }: Props) {
             Jupiter Slippage Curve
           </h2>
         </div>
-        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#161926] px-2 py-0.5 text-[10px] font-bold text-[#8B93A7]">
+        <span className="shrink-0 whitespace-nowrap rounded-xl bg-[#14182D] px-2 py-0.5 text-[10px] font-bold text-[#8B93A7]">
           4-Size Sim
         </span>
       </div>
@@ -52,7 +52,7 @@ export function SlippageCurveCard({ points, symbol }: Props) {
                 : { bar: "bg-[#F43F5E]", text: "text-[#F43F5E]" };
 
             return (
-              <div key={pt.sizeSol} className="rounded-md bg-[#161926] px-3 py-2">
+              <div key={pt.sizeSol} className="rounded-xl bg-[#14182D] px-3 py-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-[#F8FAFC]">{pt.sizeSol} SOL</span>
@@ -70,7 +70,7 @@ export function SlippageCurveCard({ points, symbol }: Props) {
                   </div>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between gap-3">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#0B0D14]">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#090B16]">
                     <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${barWidth}%` }} />
                   </div>
                   <span className="max-w-[130px] truncate text-[10px] font-bold text-[#8B93A7]">

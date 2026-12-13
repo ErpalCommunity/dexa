@@ -16,23 +16,23 @@ export function LiveTradeTape({ trades }: Props) {
   const whaleCount = trades.filter((t) => t.isWhale).length;
 
   return (
-    <section className="rounded-lg bg-[#0F111A] p-4">
+    <section className="rounded-2xl bg-[#0D1020] p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Radio className="h-4 w-4 text-[#818CF8]" strokeWidth={2.5} />
           <h2 className="text-sm font-bold tracking-tight text-[#F8FAFC]">Live Order Flow</h2>
-          <span className="rounded-md bg-[#161926] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#8B93A7]">
+          <span className="rounded-xl bg-[#14182D] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#8B93A7]">
             {trades.length} prints
           </span>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+        <div className="flex items-center gap-1 rounded-2xl bg-[#060710] p-1">
           <button
             type="button"
             onClick={() => setWhalesOnly(false)}
-            className={`h-6 rounded-md px-2 text-[11px] font-bold transition ${
+            className={`h-6 rounded-xl px-2 text-[11px] font-bold transition ${
               !whalesOnly
-                ? "bg-[#161926] text-[#F8FAFC]"
+                ? "bg-[#14182D] text-[#F8FAFC]"
                 : "text-[#8B93A7] hover:text-[#F8FAFC]"
             }`}
           >
@@ -41,7 +41,7 @@ export function LiveTradeTape({ trades }: Props) {
           <button
             type="button"
             onClick={() => setWhalesOnly(true)}
-            className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-bold transition ${
+            className={`inline-flex h-6 items-center gap-1 rounded-xl px-2 text-[11px] font-bold transition ${
               whalesOnly
                 ? "bg-[#6366F1] text-white"
                 : "text-[#8B93A7] hover:text-[#F8FAFC]"
@@ -69,7 +69,7 @@ export function LiveTradeTape({ trades }: Props) {
                 href={`https://solscan.io/tx/${t.txHash}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 rounded-md bg-[#161926]/70 px-2.5 py-2 text-xs transition hover:bg-[#1D2133]"
+                className="flex items-center justify-between gap-2 rounded-xl bg-[#14182D]/70 px-2.5 py-2 text-xs transition hover:bg-[#1C223D]"
               >
                 <div className="flex items-center gap-2">
                   <span

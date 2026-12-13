@@ -292,7 +292,7 @@ export function OhlcvChart({
       width: el.clientWidth,
       height: el.clientHeight || (expanded ? 620 : 390),
       layout: {
-        background: { type: ColorType.Solid, color: "#0A0C12" },
+        background: { type: ColorType.Solid, color: "#090B16" },
         textColor: "#8B93A7",
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif',
@@ -309,13 +309,13 @@ export function OhlcvChart({
           color: "rgba(129, 140, 248, 0.55)",
           width: 1,
           style: LineStyle.Dashed,
-          labelBackgroundColor: "#1D2133",
+          labelBackgroundColor: "#1C223D",
         },
         horzLine: {
           color: "rgba(129, 140, 248, 0.55)",
           width: 1,
           style: LineStyle.Dashed,
-          labelBackgroundColor: "#1D2133",
+          labelBackgroundColor: "#1C223D",
         },
       },
       rightPriceScale: {
@@ -671,23 +671,23 @@ export function OhlcvChart({
   };
 
   const wrapperClass = expanded
-    ? "fixed inset-0 z-[999] flex flex-col bg-[#07080D] p-3.5"
-    : "rounded-lg bg-[#0F111A] p-3.5";
+    ? "fixed inset-0 z-[999] flex flex-col bg-[#060710] p-3.5"
+    : "rounded-2xl bg-[#0D1020] p-3.5";
 
   const chartNode = (
     <section className={wrapperClass}>
       {/* Top TradingView Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#07080D] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-[#060710] p-1">
           {TIMEFRAMES.map((item) => (
             <button
               key={item.key}
               type="button"
               onClick={() => handleSelectTf(item.key)}
-              className={`h-6 rounded-md px-2 text-[11px] font-bold transition ${
+              className={`h-6 rounded-xl px-2 text-[11px] font-bold transition ${
                 tf === item.key
                   ? "bg-[#6366F1] text-white"
-                  : "text-[#8B93A7] hover:bg-[#161926] hover:text-[#F8FAFC]"
+                  : "text-[#8B93A7] hover:bg-[#14182D] hover:text-[#F8FAFC]"
               }`}
             >
               {item.label}
@@ -696,13 +696,13 @@ export function OhlcvChart({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-0.5 rounded-lg bg-[#07080D] p-1">
+          <div className="flex items-center gap-0.5 rounded-2xl bg-[#060710] p-1">
             <button
               type="button"
               onClick={() => setChartStyle("candles")}
-              className={`inline-flex h-6 w-7 items-center justify-center rounded-md transition ${
+              className={`inline-flex h-6 w-7 items-center justify-center rounded-xl transition ${
                 chartStyle === "candles"
-                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  ? "bg-[#1C223D] text-[#F8FAFC]"
                   : "text-[#8B93A7] hover:text-white"
               }`}
               title="Candlesticks"
@@ -712,9 +712,9 @@ export function OhlcvChart({
             <button
               type="button"
               onClick={() => setChartStyle("area")}
-              className={`inline-flex h-6 w-7 items-center justify-center rounded-md transition ${
+              className={`inline-flex h-6 w-7 items-center justify-center rounded-xl transition ${
                 chartStyle === "area"
-                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  ? "bg-[#1C223D] text-[#F8FAFC]"
                   : "text-[#8B93A7] hover:text-white"
               }`}
               title="Area / Line"
@@ -723,11 +723,11 @@ export function OhlcvChart({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-[#07080D] p-1">
+          <div className="flex items-center gap-1 rounded-2xl bg-[#060710] p-1">
             <button
               type="button"
               onClick={() => setShowEma20((v) => !v)}
-              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+              className={`h-6 rounded-xl px-2 text-[10px] font-bold transition ${
                 showEma20
                   ? "bg-[#6366F1]/25 text-[#A5B4FC]"
                   : "text-[#8B93A7] hover:text-white"
@@ -738,7 +738,7 @@ export function OhlcvChart({
             <button
               type="button"
               onClick={() => setShowEma50((v) => !v)}
-              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+              className={`h-6 rounded-xl px-2 text-[10px] font-bold transition ${
                 showEma50
                   ? "bg-[#F59E0B]/20 text-[#FBBF24]"
                   : "text-[#8B93A7] hover:text-white"
@@ -749,9 +749,9 @@ export function OhlcvChart({
             <button
               type="button"
               onClick={() => setShowVolume((v) => !v)}
-              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+              className={`h-6 rounded-xl px-2 text-[10px] font-bold transition ${
                 showVolume
-                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  ? "bg-[#1C223D] text-[#F8FAFC]"
                   : "text-[#8B93A7] hover:text-white"
               }`}
             >
@@ -760,9 +760,9 @@ export function OhlcvChart({
             <button
               type="button"
               onClick={() => setLogScale((v) => !v)}
-              className={`h-6 rounded-md px-2 text-[10px] font-bold transition ${
+              className={`h-6 rounded-xl px-2 text-[10px] font-bold transition ${
                 logScale
-                  ? "bg-[#1D2133] text-[#F8FAFC]"
+                  ? "bg-[#1C223D] text-[#F8FAFC]"
                   : "text-[#8B93A7] hover:text-white"
               }`}
               title="Toggle logarithmic price scale"
@@ -774,7 +774,7 @@ export function OhlcvChart({
           <button
             type="button"
             onClick={() => chartRef.current?.timeScale().fitContent()}
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#161926] px-2.5 text-[11px] font-bold text-[#CBD5E1] transition hover:bg-[#1D2133] hover:text-white"
+            className="inline-flex h-8 items-center gap-1 rounded-2xl bg-[#14182D] px-2.5 text-[11px] font-bold text-[#CBD5E1] transition hover:bg-[#1C223D] hover:text-white"
             title="Fit all loaded candles into view"
           >
             <Scan className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -785,10 +785,10 @@ export function OhlcvChart({
             <button
               type="button"
               onClick={onToggleSplit}
-              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition ${
+              className={`inline-flex h-8 items-center gap-1 rounded-2xl px-2.5 text-[11px] font-bold transition ${
                 splitActive
                   ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
-                  : "bg-[#161926] text-[#CBD5E1] hover:bg-[#1D2133] hover:text-white"
+                  : "bg-[#14182D] text-[#CBD5E1] hover:bg-[#1C223D] hover:text-white"
               }`}
               title="Compare two live DEX pools side-by-side"
             >
@@ -800,10 +800,10 @@ export function OhlcvChart({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition ${
+            className={`inline-flex h-8 items-center gap-1 rounded-2xl px-2.5 text-[11px] font-bold transition ${
               expanded
                 ? "bg-[#6366F1] text-white hover:bg-[#5558E6]"
-                : "bg-[#161926] text-[#CBD5E1] hover:bg-[#1D2133] hover:text-white"
+                : "bg-[#14182D] text-[#CBD5E1] hover:bg-[#1C223D] hover:text-white"
             }`}
             title={expanded ? "Exit fullscreen (Esc)" : "Expand chart fullscreen"}
           >
@@ -829,7 +829,7 @@ export function OhlcvChart({
         }`}
       >
         {/* TradingView Left Drawing Toolbar (8 Real Interactive Tools) */}
-        <div className="flex w-9 shrink-0 flex-col items-center gap-1 rounded-md bg-[#0A0C12] py-2">
+        <div className="flex w-9 shrink-0 flex-col items-center gap-1 rounded-xl bg-[#090B16] py-2">
           {(
             [
               { id: "crosshair", icon: Crosshair, title: "Crosshair cursor" },
@@ -851,10 +851,10 @@ export function OhlcvChart({
                   setTool(item.id);
                   setPendingPoint(null);
                 }}
-                className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-xl transition ${
                   active
                     ? "bg-[#6366F1] text-white"
-                    : "text-[#8B93A7] hover:bg-[#161926] hover:text-white"
+                    : "text-[#8B93A7] hover:bg-[#14182D] hover:text-white"
                 }`}
                 title={item.title}
               >
@@ -868,7 +868,7 @@ export function OhlcvChart({
               <button
                 type="button"
                 onClick={() => setDrawings((prev) => prev.slice(0, -1))}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#CBD5E1] transition hover:bg-[#161926] hover:text-white"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-xl text-[#CBD5E1] transition hover:bg-[#14182D] hover:text-white"
                 title="Undo last drawing"
               >
                 <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -879,7 +879,7 @@ export function OhlcvChart({
                   setDrawings([]);
                   setPendingPoint(null);
                 }}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#F43F5E] transition hover:bg-[#F43F5E]/15"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-xl text-[#F43F5E] transition hover:bg-[#F43F5E]/15"
                 title={`Clear all ${drawings.length} drawing(s)`}
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -889,7 +889,7 @@ export function OhlcvChart({
         </div>
 
         {/* TradingView Canvas + Floating Legend */}
-        <div className="relative min-w-0 flex-1 overflow-hidden rounded-md bg-[#0A0C12]">
+        <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-[#090B16]">
           <div className="pointer-events-none absolute left-2.5 right-20 top-2 z-10 flex flex-col gap-0.5 tabular-nums">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="font-bold text-[#F8FAFC]">
@@ -898,7 +898,7 @@ export function OhlcvChart({
               <span className="font-bold text-[#8B93A7]">{poolLabel}</span>
               {rangeStats && (
                 <>
-                  <span className="rounded bg-[#161926]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
+                  <span className="rounded bg-[#14182D]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#8B93A7]">
                     {rangeStats.count} bars · {rangeStats.spanLabel}
                   </span>
                   <span
@@ -969,7 +969,7 @@ export function OhlcvChart({
           </div>
 
           {loading && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A0C12]/70 backdrop-blur-[1px]">
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#090B16]/70 backdrop-blur-[1px]">
               <Loader2 className="h-5 w-5 animate-spin text-[#818CF8]" strokeWidth={2.5} />
             </div>
           )}

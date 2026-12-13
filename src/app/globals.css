@@ -1,14 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #07080d;
-  --surface: #0f111a;
-  --surface-2: #161926;
-  --surface-3: #1d2133;
+  --bg: #060710;
+  --surface: #0d1020;
+  --surface-2: #14182d;
+  --surface-3: #1c223d;
   --ink: #f8fafc;
   --muted: #8b93a7;
   --accent: #6366f1;
   --accent-soft: #818cf8;
+  --cyan: #38bdf8;
   --up: #22c55e;
   --down: #f43f5e;
   --warn: #f59e0b;
@@ -34,20 +35,10 @@ body {
 
 body {
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(99, 102, 241, 0.14), transparent 70%),
-    radial-gradient(ellipse 55% 40% at 88% 12%, rgba(56, 189, 248, 0.06), transparent 65%);
+    radial-gradient(ellipse 75% 45% at 15% -5%, rgba(99, 102, 241, 0.18), transparent 65%),
+    radial-gradient(ellipse 65% 42% at 88% 8%, rgba(56, 189, 248, 0.10), transparent 62%),
+    radial-gradient(ellipse 60% 45% at 50% 105%, rgba(79, 70, 229, 0.10), transparent 65%);
   background-attachment: fixed;
-}
-
-/* Subtle cinema grain layer for atmospheric depth */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.028;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 main,
@@ -72,45 +63,45 @@ footer {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1d2133;
+  background: #1c223d;
   border-radius: 9999px;
 }
 
-/* Borderless Privy Modal customization matching dexa palette & radii */
+/* Softly rounded borderless Privy Modal matching dexa sapphire-indigo palette */
 #privy-modal-content {
-  background: #0f111a !important;
+  background: #0d1020 !important;
   color: #f8fafc !important;
   border: 0 !important;
-  border-radius: 14px !important;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78) !important;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif !important;
 }
 
 #privy-modal-content button {
   border: 0 !important;
-  border-radius: 10px !important;
+  border-radius: 16px !important;
   color: #f8fafc !important;
 }
 
 #privy-modal-content button[type="button"],
 #privy-modal-content button[type="submit"] {
-  background-color: #161926 !important;
+  background-color: #14182d !important;
   color: #f8fafc !important;
 }
 
 #privy-modal-content button[type="button"]:hover,
 #privy-modal-content button[type="submit"]:hover {
-  background-color: #1d2133 !important;
+  background-color: #1c223d !important;
 }
 
 #privy-modal-content input {
-  background-color: #161926 !important;
+  background-color: #14182d !important;
   border: 0 !important;
-  border-radius: 10px !important;
+  border-radius: 14px !important;
   color: #f8fafc !important;
 }
 
-/* Replace Privy's generic gray wallet circle above the title with floating dexa mark */
+/* Replace Privy's generic wallet circle with floating dexa mark */
 #privy-modal-content div:has(> svg[width="32"][height="32"]):has(+ div > h3) {
   background: transparent !important;
   border-radius: 0 !important;

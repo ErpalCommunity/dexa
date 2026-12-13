@@ -8,7 +8,7 @@ export function CoinGeckoBadge({ compact = false }: { compact?: boolean }) {
       href="https://www.coingecko.com/en/api?utm_source=dexa&utm_medium=referral"
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-8 items-center gap-2 rounded-lg bg-[#0F111A] px-2.5 text-xs font-bold tracking-tight text-[#CBD5E1] transition hover:bg-[#161926] hover:text-white"
+      className="inline-flex h-8 items-center gap-2 rounded-full bg-[#0D1020] px-3 text-xs font-bold tracking-tight text-[#CBD5E1] transition hover:bg-[#14182D] hover:text-white"
     >
       <img
         src="/coingecko.png"

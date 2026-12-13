@@ -198,7 +198,7 @@ function FallbackSolanaBridge({ children }: { children: React.ReactNode }) {
     <DexaWalletContext.Provider value={value}>
       {children}
       {notice && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-sm rounded-lg bg-[#161926] px-3.5 py-2.5 text-xs font-bold text-[#F8FAFC] shadow-2xl">
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl bg-[#14182D] px-3.5 py-2.5 text-xs font-bold text-[#F8FAFC] shadow-2xl">
           {notice}
         </div>
       )}
@@ -214,7 +214,7 @@ export function ConnectWalletButton() {
       <button
         type="button"
         onClick={disconnect}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#161926] px-3 text-xs font-bold tabular-nums text-[#F8FAFC] transition hover:bg-[#1D2133]"
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#14182D] px-3.5 text-xs font-bold tabular-nums text-[#F8FAFC] transition hover:bg-[#1C223D]"
         title="Disconnect wallet"
       >
         <span className="h-2 w-2 rounded-full bg-[#6366F1]" />
@@ -230,7 +230,7 @@ export function ConnectWalletButton() {
     <button
       type="button"
       onClick={connect}
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#F8FAFC] px-3 text-xs font-bold tracking-tight text-[#07080D] transition hover:bg-[#E2E8F0]"
+      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#F8FAFC] px-3.5 text-xs font-bold tracking-tight text-[#060710] transition hover:bg-[#E2E8F0]"
     >
       <Wallet className="h-3.5 w-3.5" strokeWidth={2.5} />
       <span>Connect</span>
@@ -255,7 +255,7 @@ export function SolanaProvider({ children }: { children: React.ReactNode }) {
       config={{
         loginMethods: ["wallet"],
         appearance: {
-          theme: "#0F111A",
+          theme: "#0D1020",
           accentColor: "#6366F1",
           logo: "/dexa-mark.svg",
           walletChainType: "solana-only",

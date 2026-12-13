@@ -3,7 +3,7 @@ import { DexaTerminal } from "@/components/DexaTerminal";
 
 export default function TerminalPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#07080D]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#060710]" />}>
       <DexaTerminal />
     </Suspense>
   );

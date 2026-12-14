@@ -1,5 +1,11 @@
 # dexa — Solana Cross-DEX Execution & Spread Terminal
 
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Solana Mainnet](https://img.shields.io/badge/Solana-Mainnet-14F195?style=flat-square&logo=solana&logoColor=black)](https://solana.com)
+[![CoinGecko API](https://img.shields.io/badge/Data-CoinGecko%20API-8DC63F?style=flat-square)](https://www.coingecko.com/en/api)
+[![MIT License](https://img.shields.io/badge/License-MIT-222222?style=flat-square)](LICENSE)
+
 > Compare live Solana DEX spreads across Raydium, Orca, Meteora & PumpSwap, inspect real-time OHLCV & whale order flow, simulate Jupiter slippage curves across order sizes, and execute two-way Mainnet swaps from one minimal terminal.
 
 Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trading & Financial Markets with CoinGecko Data** track.
@@ -8,6 +14,21 @@ Built from scratch for the **Superteam × CoinGecko Long Tail Hackathon — Trad
 - **Terminal Direct Link:** https://usedexa.fun/terminal
 - **Repository:** https://github.com/ErpalCommunity/dexa
 - **Market Data:** Powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=dexa&utm_medium=referral)
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  T[Trader / Privy Solana Wallet] --> UI[dexa Terminal + TradingView Pro Charts]
+  UI --> SCAN[/api/scanner & /api/token]
+  UI --> TRADE[/api/trade/quote & /api/trade/swap]
+  UI --> BAL[/api/balance]
+  SCAN --> CG[CoinGecko Onchain API: Pools, OHLCV, Trades]
+  TRADE --> JUP[Jupiter Routing & Swap v1]
+  BAL --> RPC[Solana Mainnet RPC / Helius]
+```
 
 ---
 
